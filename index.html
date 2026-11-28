@@ -17,7 +17,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='17' height='20' rx='2' fill='%233046E8' opacity='.55' transform='rotate(-10 11 19)'/%3E%3Crect x='12' y='3' width='17' height='20' rx='2' fill='%233046E8' transform='rotate(8 20 13)'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&family=Tangerine:wght@700&family=Italianno&family=Satisfy&family=Playball&family=Kaushan+Script&family=Pacifico&family=Aref+Ruqaa:wght@700&family=Amiri:wght@700&family=Gulzar&family=Reem+Kufi:wght@600&family=Rakkas&family=Marhey:wght@600&family=Lalezar&family=Bellefair&family=Frank+Ruhl+Libre:wght@500;700&family=Suez+One&family=Amatic+SC:wght@700&family=Playpen+Sans+Hebrew:wght@600&family=Karantina:wght@700&family=Secular+One&display=swap">
 <style>
 /* Layout: four-step wizard. Steps 1–2 are centered cards; steps 3–4 share a workspace with a control rail and a live print preview. */
 :root {
@@ -164,6 +164,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .stk { border: 1px solid var(--line); background: var(--stage); border-radius: 8px; padding: 0; cursor: pointer; height: 74px; overflow: hidden; max-width: 100%; }
 .stk:hover { border-color: var(--accent); }
 .stk canvas { width: 100%; height: 100%; display: block; }
+.stk-langs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.stk-langs button { padding: 6px 4px; }
 .stk-custom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .stk-custom input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 8px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
@@ -365,15 +367,19 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 
       <div class="field" id="stkSection">
         <div class="label">Stickers <span class="val">click one to add it</span></div>
+        <div class="toggle stk-langs" id="stkLang" role="group" aria-label="Sticker language">
+          <button type="button" data-l="en">English</button><button type="button" data-l="ar" lang="ar">العربية</button><button type="button" data-l="he" lang="he">עברית</button>
+        </div>
         <div class="stk-grid" id="stkGrid"></div>
         <div class="label">Sticker color</div>
         <div class="swatches" id="stkColors"></div>
         <label class="check"><input type="checkbox" id="stkEdge"> White sticker edge</label>
         <div class="label">Your own words</div>
         <div class="stk-custom">
-          <input type="text" id="stkText" maxlength="40" placeholder="e.g. Summer 2026" aria-label="Sticker text">
+          <input type="text" id="stkText" maxlength="40" dir="auto" placeholder="e.g. Summer 2026 · صيف · קיץ" aria-label="Sticker text">
           <button class="btn small" type="button" id="stkAddText">Add</button>
         </div>
+        <div class="label">Lettering <span class="val">also changes the selected sticker</span></div>
         <select id="stkFont" aria-label="Sticker lettering"></select>
         <button class="btn small" type="button" id="stkUpload">Upload your own PNG sticker</button>
         <div class="box" id="stkSel" hidden>
@@ -507,7 +513,7 @@ const S = {
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
-  stickers: [], stk: null, stkStyle: { color: 'gold', edge: true },
+  stickers: [], stk: null, stkStyle: { color: 'gold', edge: true }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'bel' },
 };
 let nextPhoto = 1;
 
@@ -953,79 +959,175 @@ function panBy(dxCss, dyCss) {
 }
 
 // ================= STICKERS =================
+// Lettering per language. English: script fonts; Arabic: calligraphic styles; Hebrew: display & hand-drawn faces.
 const STK_FONTS = {
-  gv: { fam: '"Great Vibes", cursive', w: 400, name: 'Elegant script' },
-  ps: { fam: '"Pinyon Script", cursive', w: 400, name: 'Classic copperplate' },
-  ab: { fam: '"Alex Brush", cursive', w: 400, name: 'Brush pen' },
-  pa: { fam: 'Parisienne, cursive', w: 400, name: 'Romantic' },
-  al: { fam: 'Allura, cursive', w: 400, name: 'Flowing' },
-  ds: { fam: '"Dancing Script", cursive', w: 600, name: 'Casual' },
+  gv: { lang: 'en', fam: '"Great Vibes", cursive', w: 400, name: 'Elegant script' },
+  ps: { lang: 'en', fam: '"Pinyon Script", cursive', w: 400, name: 'Classic copperplate' },
+  ab: { lang: 'en', fam: '"Alex Brush", cursive', w: 400, name: 'Brush pen' },
+  pa: { lang: 'en', fam: 'Parisienne, cursive', w: 400, name: 'Romantic' },
+  al: { lang: 'en', fam: 'Allura, cursive', w: 400, name: 'Flowing' },
+  ds: { lang: 'en', fam: '"Dancing Script", cursive', w: 600, name: 'Casual' },
+  tg: { lang: 'en', fam: 'Tangerine, cursive', w: 700, name: 'Calligraphy pen' },
+  it: { lang: 'en', fam: 'Italianno, cursive', w: 400, name: 'Italic hand' },
+  sf: { lang: 'en', fam: 'Satisfy, cursive', w: 400, name: 'Signature' },
+  pb: { lang: 'en', fam: 'Playball, cursive', w: 400, name: 'Vintage' },
+  ks: { lang: 'en', fam: '"Kaushan Script", cursive', w: 400, name: 'Bold brush' },
+  pc: { lang: 'en', fam: 'Pacifico, cursive', w: 400, name: 'Retro' },
+  ruq: { lang: 'ar', fam: '"Aref Ruqaa", serif', w: 700, name: 'Ruqʿah calligraphy · رقعة' },
+  ami: { lang: 'ar', fam: 'Amiri, serif', w: 700, name: 'Classic Naskh · نسخ' },
+  gul: { lang: 'ar', fam: 'Gulzar, serif', w: 400, name: 'Nastaʿlīq · نستعليق' },
+  kufi: { lang: 'ar', fam: '"Reem Kufi", sans-serif', w: 600, name: 'Kufi · كوفي' },
+  rak: { lang: 'ar', fam: 'Rakkas, serif', w: 400, name: 'Decorative · مزخرف' },
+  mar: { lang: 'ar', fam: 'Marhey, sans-serif', w: 600, name: 'Playful · مرح' },
+  lal: { lang: 'ar', fam: 'Lalezar, sans-serif', w: 400, name: 'Bold display · عريض' },
+  bel: { lang: 'he', fam: 'Bellefair, serif', w: 400, name: 'Elegant · אלגנטי' },
+  frk: { lang: 'he', fam: '"Frank Ruhl Libre", serif', w: 700, name: 'Classic · קלאסי' },
+  suez: { lang: 'he', fam: '"Suez One", serif', w: 400, name: 'Festive · חגיגי' },
+  ama: { lang: 'he', fam: '"Amatic SC", sans-serif', w: 700, name: 'Hand-drawn · כתב יד' },
+  ppn: { lang: 'he', fam: '"Playpen Sans Hebrew", sans-serif', w: 600, name: 'Playful · שובב' },
+  kar: { lang: 'he', fam: 'Karantina, sans-serif', w: 700, name: 'Tall & dramatic · דרמטי' },
+  sec: { lang: 'he', fam: '"Secular One", sans-serif', w: 400, name: 'Rounded bold · עגול' },
 };
-const STICKERS = [
-  { main: 'Best Dad', sub: 'in the world', font: 'gv', deco: 'lines heart' },
-  { main: 'Best Mom', sub: 'in the world', font: 'gv', deco: 'lines heart' },
-  { main: 'Grandma', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
-  { main: 'Grandpa', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
-  { main: 'Happy Birthday', sub: '', font: 'ps', deco: 'stars' },
-  { main: 'Love you', sub: 'forever & always', font: 'ab', deco: 'lines heart' },
-  { main: 'Family', sub: 'is everything', font: 'gv', deco: 'swash' },
-  { main: 'Our Little Family', sub: '', font: 'gv', deco: 'heart swash' },
-  { main: 'Happy Anniversary', sub: '', font: 'ps', deco: 'heart' },
-  { main: 'Just Married', sub: 'mr & mrs', font: 'gv', deco: 'lines heart' },
-  { main: 'Best Friends', sub: 'forever', font: 'ab', deco: 'lines heart' },
-  { main: 'Welcome', sub: 'little one', font: 'gv', deco: 'stars lines' },
-  { main: "Happy Mother's Day", sub: '', font: 'pa', deco: 'heart' },
-  { main: "Happy Father's Day", sub: '', font: 'pa', deco: 'swash' },
-  { main: 'Sweet Memories', sub: '', font: 'al', deco: 'swash' },
-  { main: 'Home Sweet Home', sub: '', font: 'al', deco: 'heart' },
-  { main: 'Merry Christmas', sub: '& happy new year', font: 'ps', deco: 'stars' },
-  { main: 'Congrats Grad', sub: 'class of ' + new Date().getFullYear(), font: 'gv', deco: 'stars lines' },
-  { main: 'Adventure awaits', sub: '', font: 'ds', deco: 'swash' },
-  { main: 'Summer Vibes', sub: '', font: 'ds', deco: 'stars' },
-  { main: 'Thank You', sub: 'so much', font: 'gv', deco: 'lines' },
-  { main: 'Love', sub: '', font: 'gv', deco: 'heart swash' },
-];
+const LANGS = {
+  en: { sample: 'Love', sub: '600 22px "Cormorant Garamond", Georgia, serif', subSize: 22, caps: true },
+  ar: { sample: 'عيد حب', sub: '700 26px Amiri, serif', subSize: 26, rtl: true },
+  he: { sample: 'אהבה', sub: '500 26px "Frank Ruhl Libre", serif', subSize: 26, rtl: true },
+};
+const YEAR = new Date().getFullYear(), YEAR_AR = String(YEAR).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const STICKERS = {
+  en: [
+    { main: 'Best Dad', sub: 'in the world', font: 'gv', deco: 'lines heart' },
+    { main: 'Best Mom', sub: 'in the world', font: 'gv', deco: 'lines heart' },
+    { main: 'Grandma', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
+    { main: 'Grandpa', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
+    { main: 'Happy Birthday', sub: '', font: 'ps', deco: 'stars' },
+    { main: 'Love you', sub: 'forever & always', font: 'ab', deco: 'lines heart' },
+    { main: 'Family', sub: 'is everything', font: 'gv', deco: 'swash' },
+    { main: 'Our Little Family', sub: '', font: 'gv', deco: 'heart swash' },
+    { main: 'Happy Anniversary', sub: '', font: 'ps', deco: 'heart' },
+    { main: 'Just Married', sub: 'mr & mrs', font: 'gv', deco: 'lines heart' },
+    { main: 'Best Friends', sub: 'forever', font: 'ab', deco: 'lines heart' },
+    { main: 'Welcome', sub: 'little one', font: 'gv', deco: 'stars lines' },
+    { main: "Happy Mother's Day", sub: '', font: 'pa', deco: 'heart' },
+    { main: "Happy Father's Day", sub: '', font: 'pa', deco: 'swash' },
+    { main: 'Sweet Memories', sub: '', font: 'al', deco: 'swash' },
+    { main: 'Home Sweet Home', sub: '', font: 'al', deco: 'heart' },
+    { main: 'Merry Christmas', sub: '& happy new year', font: 'ps', deco: 'stars' },
+    { main: 'Congrats Grad', sub: 'class of ' + YEAR, font: 'gv', deco: 'stars lines' },
+    { main: 'Adventure awaits', sub: '', font: 'ds', deco: 'swash' },
+    { main: 'Summer Vibes', sub: '', font: 'ds', deco: 'stars' },
+    { main: 'Thank You', sub: 'so much', font: 'gv', deco: 'lines' },
+    { main: 'Love', sub: '', font: 'gv', deco: 'heart swash' },
+  ],
+  ar: [
+    { main: 'أفضل أب', sub: 'في العالم', font: 'ruq', deco: 'lines heart' },
+    { main: 'أفضل أم', sub: 'في العالم', font: 'ruq', deco: 'lines heart' },
+    { main: 'جدتي الغالية', sub: '', font: 'ami', deco: 'heart' },
+    { main: 'جدي الغالي', sub: '', font: 'ami', deco: 'swash' },
+    { main: 'عيد ميلاد سعيد', sub: '', font: 'ruq', deco: 'stars' },
+    { main: 'كل عام وأنتم بخير', sub: '', font: 'ami', deco: 'stars' },
+    { main: 'أحبك', sub: 'إلى الأبد', font: 'gul', deco: 'lines heart' },
+    { main: 'العائلة', sub: 'هي كل شيء', font: 'ruq', deco: 'swash' },
+    { main: 'عائلتي', sub: '', font: 'mar', deco: 'heart' },
+    { main: 'عيد زواج سعيد', sub: '', font: 'ami', deco: 'heart' },
+    { main: 'ألف مبروك', sub: '', font: 'lal', deco: 'stars' },
+    { main: 'مبروك الزواج', sub: '', font: 'ruq', deco: 'heart swash' },
+    { main: 'مبروك المولود', sub: '', font: 'mar', deco: 'stars' },
+    { main: 'أصدقاء للأبد', sub: '', font: 'mar', deco: 'heart' },
+    { main: 'عيد أم سعيد', sub: '', font: 'ruq', deco: 'heart' },
+    { main: 'عيد أب سعيد', sub: '', font: 'ruq', deco: 'swash' },
+    { main: 'ذكريات جميلة', sub: '', font: 'gul', deco: 'swash' },
+    { main: 'عيد مبارك', sub: '', font: 'ruq', deco: 'stars' },
+    { main: 'رمضان كريم', sub: '', font: 'kufi', deco: 'stars' },
+    { main: 'مبروك التخرج', sub: 'دفعة ' + YEAR_AR, font: 'ami', deco: 'stars lines' },
+    { main: 'شكراً', sub: 'من القلب', font: 'ruq', deco: 'lines heart' },
+    { main: 'إجازة سعيدة', sub: '', font: 'mar', deco: 'swash' },
+    { main: 'حب', sub: '', font: 'rak', deco: 'heart swash' },
+  ],
+  he: [
+    { main: 'אבא הכי טוב', sub: 'בעולם', font: 'frk', deco: 'lines heart' },
+    { main: 'אמא הכי טובה', sub: 'בעולם', font: 'frk', deco: 'lines heart' },
+    { main: 'סבתא', sub: 'הכי טובה בעולם', font: 'bel', deco: 'lines' },
+    { main: 'סבא', sub: 'הכי טוב בעולם', font: 'bel', deco: 'lines' },
+    { main: 'יום הולדת שמח', sub: '', font: 'suez', deco: 'stars' },
+    { main: 'מזל טוב', sub: '', font: 'suez', deco: 'stars' },
+    { main: 'אוהבים אותך', sub: 'לנצח', font: 'ama', deco: 'lines heart' },
+    { main: 'משפחה', sub: 'זה הכל', font: 'bel', deco: 'swash' },
+    { main: 'המשפחה שלנו', sub: '', font: 'ppn', deco: 'heart' },
+    { main: 'יום נישואין שמח', sub: '', font: 'frk', deco: 'heart' },
+    { main: 'מזל טוב', sub: 'לחתונה', font: 'bel', deco: 'lines heart' },
+    { main: 'ברוכים הבאים', sub: 'לעולם', font: 'ppn', deco: 'stars lines' },
+    { main: 'חברים לנצח', sub: '', font: 'ama', deco: 'heart' },
+    { main: 'זיכרונות מתוקים', sub: '', font: 'bel', deco: 'swash' },
+    { main: 'בית חם', sub: '', font: 'ppn', deco: 'heart' },
+    { main: 'שנה טובה', sub: 'ומתוקה', font: 'suez', deco: 'stars lines' },
+    { main: 'חג שמח', sub: '', font: 'suez', deco: 'stars' },
+    { main: 'תודה', sub: 'מכל הלב', font: 'bel', deco: 'lines heart' },
+    { main: 'בהצלחה', sub: '', font: 'sec', deco: 'stars' },
+    { main: 'מזל טוב', sub: 'לבוגרים', font: 'frk', deco: 'stars lines' },
+    { main: 'קיץ כיפי', sub: '', font: 'kar', deco: 'swash' },
+    { main: 'אהבה', sub: '', font: 'bel', deco: 'heart swash' },
+  ],
+};
 const STK_COLORS = {
   gold: { name: 'Gold', stops: ['#9C6B1E', '#E9C46A', '#FFF1C1', '#C8922E', '#F2D27A'] },
   rose: { name: 'Rose gold', stops: ['#9E5560', '#E7A9A0', '#FBE1DA', '#B76E79', '#EDB9B0'] },
+  silver: { name: 'Silver', stops: ['#6E7783', '#C9D0D8', '#FFFFFF', '#8E98A4', '#DDE2E8'] },
+  copper: { name: 'Copper', stops: ['#7A3E1D', '#C77B4A', '#F3C2A0', '#A35A30', '#D99467'] },
+  rainbow: { name: 'Rainbow', stops: ['#E63946', '#F4A261', '#E9C46A', '#2A9D8F', '#457B9D', '#7B2CBF'], across: true },
   white: { name: 'White', solid: '#FFFFFF' },
   ink: { name: 'Ink black', solid: '#1E1B18' },
   navy: { name: 'Navy', solid: '#1F2E4D' },
+  royal: { name: 'Royal blue', solid: '#2747C9' },
+  sky: { name: 'Sky blue', solid: '#3A9AD9' },
+  teal: { name: 'Teal', solid: '#0F766E' },
+  emerald: { name: 'Emerald', solid: '#1F7A4D' },
+  red: { name: 'Red', solid: '#C8102E' },
   wine: { name: 'Burgundy', solid: '#7A1F33' },
+  coral: { name: 'Coral', solid: '#F26B4F' },
+  blush: { name: 'Blush pink', solid: '#E890AE' },
+  lavender: { name: 'Lavender', solid: '#9B87F5' },
+  purple: { name: 'Purple', solid: '#6B2FA3' },
+  sunshine: { name: 'Sunshine', solid: '#F2B705' },
 };
-const SUBF = '600 22px "Cormorant Garamond", Georgia, serif', SUB_SP = 5;
+const SUBF = LANGS.en.sub, SUB_SP = 5;
 const stkImgs = new Map(); let nextStk = 1;
 const layCache = new Map();
 const stkCtx = document.createElement('canvas').getContext('2d');
+const fontLang = key => (STK_FONTS[key] || STK_FONTS.gv).lang;
 function subWidth(t) { stkCtx.font = SUBF; let w = 0; for (const ch of t) w += stkCtx.measureText(ch).width; return w + Math.max(0, [...t].length - 1) * SUB_SP; }
-// Lay a sticker out in its own units (script size 100), centered later
+// Lay a sticker out in its own units (main lettering at 100), centered later
 function stLayout(def) {
   const key = JSON.stringify(def); if (layCache.has(key)) return layCache.get(key);
-  const F = STK_FONTS[def.font] || STK_FONTS.gv, font = `${F.w} 100px ${F.fam}`, has = k => (def.deco || '').split(' ').includes(k);
-  stkCtx.font = font;
+  const F = STK_FONTS[def.font] || STK_FONTS.gv, Lg = LANGS[F.lang], rtl = !!Lg.rtl;
+  const font = `${F.w} 100px ${F.fam}`, has = k => (def.deco || '').split(' ').includes(k);
+  stkCtx.direction = rtl ? 'rtl' : 'ltr'; stkCtx.textAlign = 'left'; stkCtx.font = font;
   const m = stkCtx.measureText(def.main || ' ');
   const asc = m.actualBoundingBoxAscent || 80, desc = m.actualBoundingBoxDescent || 28;
   const bl = m.actualBoundingBoxLeft || 0, br = m.actualBoundingBoxRight || m.width, mainW = bl + br;
-  const sub = def.sub ? def.sub.toUpperCase() : '', sw = sub ? subWidth(sub) : 0;
-  const pad = 24, lineLen = 44, lineGap = 14, heartW = has('heart') ? 36 : 0;
+  const sub = def.sub ? (Lg.caps ? def.sub.toUpperCase() : def.sub) : '';
+  let sw = 0;
+  if (sub) { if (Lg.caps) sw = subWidth(sub); else { stkCtx.font = Lg.sub; sw = stkCtx.measureText(sub).width; } }
+  const pad = 24, lineLen = 44, lineGap = 14, heartW = has('heart') ? 36 : 0, ss = Lg.subSize;
   const subRowW = sw + (has('lines') && sub ? 2 * (lineLen + lineGap) : 0);
   const w = Math.max(mainW + heartW, subRowW) + pad * 2;
   const ops = []; let y = pad;
   const subRow = () => {
-    const base = y + 18, x = w / 2 - sw / 2;
-    ops.push({ t: 'sub', x, y: base, text: sub });
-    if (has('lines')) ops.push({ t: 'lines', y: base - 7, a: [x - lineGap - lineLen, x - lineGap], b: [x + sw + lineGap, x + sw + lineGap + lineLen] });
-    y += 24;
+    const base = y + ss * .82, x = w / 2 - sw / 2;
+    ops.push({ t: 'sub', x, y: base, text: sub, spaced: !!Lg.caps, font: Lg.sub });
+    if (has('lines')) ops.push({ t: 'lines', y: base - ss * .32, a: [x - lineGap - lineLen, x - lineGap], b: [x + sw + lineGap, x + sw + lineGap + lineLen] });
+    y += ss + 2;
   };
   if (has('stars')) { ops.push({ t: 'stars', y: y + 10, cx: w / 2 }); y += 28; }
   if (sub && def.subTop) { subRow(); y += 6; }
   const start = (w - mainW - heartW) / 2;
-  ops.push({ t: 'main', x: start + bl, y: y + asc });
-  if (heartW) ops.push({ t: 'heart', cx: start + mainW + heartW * .6, cy: y + asc * .38, r: 13 });
+  // the heart sits after the words: on the right for English, on the left for Arabic and Hebrew
+  ops.push({ t: 'main', x: start + (rtl ? heartW : 0) + bl, y: y + asc });
+  if (heartW) ops.push({ t: 'heart', cx: rtl ? start + heartW * .4 : start + mainW + heartW * .6, cy: y + asc * .38, r: 13 });
   y += asc + desc;
   if (has('swash')) { ops.push({ t: 'swash', y: y + 6, x1: w / 2 - mainW * .42, x2: w / 2 + mainW * .42 }); y += 24; }
   if (sub && !def.subTop) { y += 8; subRow(); }
-  const L = { w, h: y + pad, ops, font, main: def.main || '' };
+  const L = { w, h: y + pad, ops, font, main: def.main || '', rtl };
   layCache.set(key, L); return L;
 }
 function heartPath(g, cx, cy, r) {
@@ -1043,8 +1145,9 @@ function drawOps(g, L, edge) {
   for (const op of L.ops) {
     if (op.t === 'main') { g.font = L.font; if (edge) { g.lineWidth = 16; g.strokeText(L.main, op.x, op.y); } else g.fillText(L.main, op.x, op.y); }
     else if (op.t === 'sub') {
-      g.font = SUBF; let x = op.x;
-      for (const ch of op.text) { if (edge) { g.lineWidth = 9; g.strokeText(ch, x, op.y); } else g.fillText(ch, x, op.y); x += g.measureText(ch).width + SUB_SP; }
+      g.font = op.font;
+      if (op.spaced) { let x = op.x; for (const ch of op.text) { if (edge) { g.lineWidth = 9; g.strokeText(ch, x, op.y); } else g.fillText(ch, x, op.y); x += g.measureText(ch).width + SUB_SP; } }
+      else if (edge) { g.lineWidth = 10; g.strokeText(op.text, op.x, op.y); } else g.fillText(op.text, op.x, op.y); // whole string keeps Arabic letters joined
     } else if (op.t === 'lines') {
       g.lineWidth = edge ? 10 : 2; g.beginPath();
       g.moveTo(op.a[0], op.y); g.lineTo(op.a[1], op.y); g.moveTo(op.b[0], op.y); g.lineTo(op.b[1], op.y); g.stroke();
@@ -1056,10 +1159,17 @@ function drawOps(g, L, edge) {
     });
   }
 }
+function solidOf(color) { return color && color[0] === '#' ? color : (STK_COLORS[color] || {}).solid; }
 function stkPaint(g, color, w, h) {
+  const sol = solidOf(color); if (sol) return sol;
   const c = STK_COLORS[color] || STK_COLORS.gold;
-  if (!c.stops) return c.solid;
-  const gr = g.createLinearGradient(0, 0, w, h); c.stops.forEach((st, i) => gr.addColorStop(i / (c.stops.length - 1), st)); return gr;
+  const gr = c.across ? g.createLinearGradient(0, 0, w, 0) : g.createLinearGradient(0, 0, w, h);
+  c.stops.forEach((st, i) => gr.addColorStop(i / (c.stops.length - 1), st)); return gr;
+}
+function edgeFor(color) {
+  const sol = solidOf(color); if (!sol) return '#FFFFFF';
+  const n = parseInt(sol.slice(1), 16), lum = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 255000;
+  return lum > .82 ? '#1E1B18' : '#FFFFFF';
 }
 function stkSize(st) {
   if (st.kind === 'img') { const im = stkImgs.get(st.imgId); return [st.h * (im ? im.ar : 1), st.h]; }
@@ -1074,10 +1184,9 @@ function drawSticker(g, st, px) {
   }
   const L = stLayout(st.def), k = st.h / L.h;
   g.scale(k, k); g.translate(-L.w / 2, -L.h / 2);
-  g.lineJoin = 'round'; g.lineCap = 'round'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.direction = L.rtl ? 'rtl' : 'ltr';
   if (st.edge) {
-    const edgeCol = st.color === 'white' ? '#1E1B18' : '#FFFFFF';
-    g.fillStyle = g.strokeStyle = edgeCol;
+    g.fillStyle = g.strokeStyle = edgeFor(st.color);
     g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 10 * k * px; g.shadowOffsetY = 3 * k * px; drawOps(g, L, true); g.restore();
     drawOps(g, L, true);
   }
@@ -1086,6 +1195,21 @@ function drawSticker(g, st, px) {
   if (!st.edge) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 7 * k * px; g.shadowOffsetY = 2 * k * px; }
   drawOps(g, L, false); g.restore();
   g.restore();
+}
+// Load a language's fonts (with a sample of its script so the right font files download)
+const fontsReady = {};
+function ensureFonts(lang) {
+  if (!fontsReady[lang]) {
+    const Lg = LANGS[lang];
+    fontsReady[lang] = Promise.all(Object.values(STK_FONTS).filter(f => f.lang === lang).map(f => document.fonts.load(`${f.w} 100px ${f.fam}`, Lg.sample))
+      .concat(document.fonts.load(Lg.sub, Lg.sample))).catch(() => {}).then(() => { layCache.clear(); });
+  }
+  return fontsReady[lang];
+}
+function setStkLang(lang) {
+  if (S.stkLang === lang) return;
+  S.stkLang = lang; buildStickerUI();
+  ensureFonts(lang).then(() => { if (S.stkLang === lang) buildStickerUI(); draw(); });
 }
 const stkById = id => S.stickers.find(x => x.id === id);
 function stkLocal(st, p) {
@@ -1128,9 +1252,13 @@ function addSticker(base) {
   commit(); refreshSel(); draw();
 }
 function addTextSticker(def) { addSticker({ kind: 'text', def, color: S.stkStyle.color, edge: S.stkStyle.edge }); }
+function selTextSticker() { const st = S.stk != null && stkById(S.stk); return st && st.kind === 'text' ? st : null; }
+function applyToSelected(fn) { const st = selTextSticker(); if (st) { fn(st); commit(); draw(); } }
 function buildStickerUI() {
+  [...$('stkLang').children].forEach(b => b.classList.toggle('on', b.dataset.l === S.stkLang));
   const grid = $('stkGrid'); grid.textContent = '';
-  STICKERS.forEach(def => {
+  grid.dir = LANGS[S.stkLang].rtl ? 'rtl' : 'ltr';
+  STICKERS[S.stkLang].forEach(def => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'stk';
     b.setAttribute('aria-label', 'Add sticker: ' + def.main + (def.sub ? ' ' + def.sub : ''));
     b.title = def.main + (def.sub ? ' · ' + def.sub : '');
@@ -1143,19 +1271,33 @@ function buildStickerUI() {
   const cols = $('stkColors'); cols.textContent = '';
   Object.entries(STK_COLORS).forEach(([id, c]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (S.stkStyle.color === id ? ' on' : '');
-    b.style.background = c.stops ? `linear-gradient(135deg, ${c.stops.join(', ')})` : c.solid;
+    b.style.background = c.stops ? `linear-gradient(${c.across ? '90deg' : '135deg'}, ${c.stops.join(', ')})` : c.solid;
     b.setAttribute('aria-label', c.name); b.title = c.name;
-    b.onclick = () => {
-      S.stkStyle.color = id;
-      const st = S.stk != null && stkById(S.stk); if (st && st.kind === 'text') { st.color = id; commit(); draw(); }
-      buildStickerUI();
-    };
+    b.onclick = () => { S.stkStyle.color = id; applyToSelected(st => { st.color = id; }); buildStickerUI(); };
     cols.appendChild(b);
   });
+  const custom = S.stkStyle.color[0] === '#';
+  const pick = document.createElement('label'); pick.className = 'colorpick' + (custom ? ' on' : ''); pick.title = 'Any color';
+  const inp = document.createElement('input'); inp.type = 'color'; inp.id = 'stkCustomColor'; inp.setAttribute('aria-label', 'Any sticker color');
+  inp.value = custom ? S.stkStyle.color.toLowerCase() : '#c8102e';
+  inp.oninput = () => { const c = inp.value.toUpperCase(); S.stkStyle.color = c; const st = selTextSticker(); if (st) { st.color = c; draw(); } };
+  inp.onchange = () => { applyToSelected(() => {}); buildStickerUI(); };
+  pick.appendChild(inp); cols.appendChild(pick);
   $('stkEdge').checked = S.stkStyle.edge;
-  const sel = $('stkFont');
-  if (!sel.options.length) Object.entries(STK_FONTS).forEach(([id, f]) => { const o = document.createElement('option'); o.value = id; o.textContent = f.name; sel.appendChild(o); });
+  const sel = $('stkFont'); sel.textContent = '';
+  Object.entries(STK_FONTS).filter(([, f]) => f.lang === S.stkLang).forEach(([id, f]) => { const o = document.createElement('option'); o.value = id; o.textContent = f.name; sel.appendChild(o); });
+  sel.value = S.stkFont[S.stkLang];
   refreshStk();
+}
+// When a sticker is selected, show its language, lettering, color and edge in the panel
+let stkSynced = null;
+function syncStkPanel() {
+  const st = selTextSticker(), id = st ? st.id : null;
+  if (id === stkSynced) return; stkSynced = id;
+  if (!st) return;
+  const lang = fontLang(st.def.font);
+  S.stkStyle.color = st.color; S.stkStyle.edge = st.edge; S.stkFont[lang] = st.def.font;
+  if (lang !== S.stkLang) setStkLang(lang); else buildStickerUI();
 }
 function refreshStk() {
   const st = S.stk != null && stkById(S.stk);
@@ -1165,15 +1307,20 @@ function refreshStk() {
   if (document.activeElement !== $('stkRot')) $('stkRot').value = clamp(d, -45, 45);
   $('stkRotV').textContent = d + '°';
 }
-$('stkEdge').onchange = () => {
-  S.stkStyle.edge = $('stkEdge').checked;
-  const st = S.stk != null && stkById(S.stk); if (st && st.kind === 'text') { st.edge = S.stkStyle.edge; commit(); draw(); }
-  buildStickerUI();
+$('stkLang').onclick = e => { const l = e.target.closest('button')?.dataset.l; if (l) setStkLang(l); };
+$('stkEdge').onchange = () => { S.stkStyle.edge = $('stkEdge').checked; applyToSelected(st => { st.edge = S.stkStyle.edge; }); buildStickerUI(); };
+$('stkFont').onchange = () => {
+  const f = $('stkFont').value; S.stkFont[S.stkLang] = f;
+  applyToSelected(st => { st.def = Object.assign({}, st.def, { font: f }); });
 };
+const scriptOf = t => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t) ? 'ar' : /[\u0590-\u05FF\uFB1D-\uFB4F]/.test(t) ? 'he' : 'en';
 $('stkAddText').onclick = () => {
   const t = $('stkText').value.trim();
   if (!t) { toast('Type the words for your sticker first.'); $('stkText').focus(); return; }
-  addTextSticker({ main: t, sub: '', font: $('stkFont').value, deco: '' });
+  const lang = scriptOf(t); // Arabic or Hebrew words get lettering that has those letters
+  if (lang !== S.stkLang) setStkLang(lang);
+  addTextSticker({ main: t, sub: '', font: S.stkFont[lang], deco: '' });
+  ensureFonts(lang).then(() => draw());
 };
 $('stkText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('stkAddText').click(); } };
 $('stkUpload').onclick = () => { $('stkFile').value = ''; $('stkFile').click(); };
@@ -1372,7 +1519,7 @@ $('next3').onclick = () => go(4);
 
 // ================= STEP 4 controls =================
 function refreshSel() {
-  refreshStk();
+  syncStkPanel(); refreshStk();
   const e = selEntry(); if (!e) S.sel = null;
   $('selNone').hidden = !!e; $('selCtl').hidden = !e;
   $('selName').textContent = e ? `${S.photos.findIndex(p => p.id === S.sel) + 1} of ${S.photos.length}` : 'none';
@@ -1544,8 +1691,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
 go(1);
-Promise.all(Object.values(STK_FONTS).map(f => document.fonts.load(`${f.w} 100px ${f.fam}`)).concat(document.fonts.load(SUBF)))
-  .catch(() => {}).then(() => { layCache.clear(); if (S.step === 4) buildStickerUI(); draw(); });
+ensureFonts('en').then(() => { if (S.step === 4) buildStickerUI(); draw(); });
 })();
 </script>
 </body>
