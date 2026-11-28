@@ -444,7 +444,6 @@ function fmtLen(inches, digits) {
   return S.unit === 'in' ? `${+inches.toFixed(digits ?? 2)} in` : `${+(inches * 2.54).toFixed(digits ?? 1)} cm`;
 }
 function fmtMm(mm) {
-  if (mm === 0) return 'none';
   return (S.unit === 'in' ? `${+(mm / 25.4).toFixed(2)} in` : `${+mm.toFixed(1)} mm`) + ` · ${Math.round(mm2px(mm))} px`;
 }
 
@@ -979,7 +978,7 @@ function swatchRow(boxId, colors, current, onPick, id) {
 }
 function buildStep3() {
   $('bw').max = 20; $('bw').value = S.borderMm; $('bwV').textContent = fmtMm(S.borderMm);
-  chipRow('bwChips', BORDER_PRESETS.map(v => ({ v })), S.borderMm, x => x.v === 0 ? 'None' : (S.unit === 'in' ? `${+(x.v / 25.4).toFixed(2)}″` : `${x.v} mm`), v => { S.borderMm = v; styleChanged(); });
+  chipRow('bwChips', BORDER_PRESETS.map(v => ({ v })), S.borderMm, x => x.v === 0 ? '0' : (S.unit === 'in' ? `${+(x.v / 25.4).toFixed(2)}″` : `${x.v} mm`), v => { S.borderMm = v; styleChanged(); });
   swatchRow('bcol', BORDER_COLORS, S.borderColor, (c, final) => { S.borderColor = c; if (final) buildStep3(); draw(); }, 'borderColorCustom');
   $('sh').value = S.shadow; $('shV').textContent = S.shadow === 0 ? 'off' : S.shadow + '%';
   chipRow('shChips', SHADOW_PRESETS, S.shadow, x => x.name, v => { S.shadow = v; buildStep3(); draw(); });
