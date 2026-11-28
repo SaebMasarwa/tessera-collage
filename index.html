@@ -104,7 +104,7 @@ select { border: 1px solid var(--line); background: var(--bg); border-radius: 6p
 .preset .ico { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
 .preset .ico i { display: block; border: 1.5px solid var(--muted); border-radius: 2px; }
 .preset b { display: block; font-weight: 600; font-size: 13px; }
-.preset .sz { display: block; font-size: 11.5px; color: var(--muted); font-family: var(--f-mono); }
+.preset .sz { display: block; font-size: 12px; line-height: 1.3; color: var(--muted); }
 .preset.on { border-color: var(--accent); background: var(--accent-soft); }
 .preset.on .ico i { border-color: var(--accent); }
 .dimrow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: end; }
@@ -454,14 +454,45 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DEG = Math.PI / 180;
 
 // ---------- constants ----------
-const PRESETS = [
-  { id: '4x6', name: '4 × 6 in', w: 4, h: 6 }, { id: '5x7', name: '5 × 7 in', w: 5, h: 7 },
-  { id: '8x10', name: '8 × 10 in', w: 8, h: 10 }, { id: 'letter', name: 'Letter', w: 8.5, h: 11 },
-  { id: '11x14', name: '11 × 14 in', w: 11, h: 14 }, { id: '12x12', name: '12 × 12 in', w: 12, h: 12 },
-  { id: '10x15', name: '10 × 15 cm', w: 10 / 2.54, h: 15 / 2.54 }, { id: '13x18', name: '13 × 18 cm', w: 13 / 2.54, h: 18 / 2.54 },
-  { id: 'a5', name: 'A5', w: 148 / 25.4, h: 210 / 25.4 }, { id: 'a4', name: 'A4', w: 210 / 25.4, h: 297 / 25.4 },
-  { id: 'a3', name: 'A3', w: 297 / 25.4, h: 420 / 25.4 }, { id: '20x30', name: '20 × 30 cm', w: 20 / 2.54, h: 30 / 2.54 },
-];
+// Standard print sizes per unit system. Sizes are stored in inches internally.
+const IN = (w, h) => ({ w, h }), CM = (w, h) => ({ w: w / 2.54, h: h / 2.54 });
+const PRESETS = {
+  in: [
+    { id: 'in4x6', name: '4 × 6 in', note: 'Standard photo', ...IN(4, 6) },
+    { id: 'in5x7', name: '5 × 7 in', note: 'Card / small frame', ...IN(5, 7) },
+    { id: 'in6x8', name: '6 × 8 in', note: 'Photo', ...IN(6, 8) },
+    { id: 'in8x10', name: '8 × 10 in', note: 'Frame', ...IN(8, 10) },
+    { id: 'letter', name: 'Letter', note: '8.5 × 11 in', ...IN(8.5, 11) },
+    { id: 'in8x12', name: '8 × 12 in', note: 'Large photo', ...IN(8, 12) },
+    { id: 'in11x14', name: '11 × 14 in', note: 'Frame', ...IN(11, 14) },
+    { id: 'in12x12', name: '12 × 12 in', note: 'Square / scrapbook', ...IN(12, 12) },
+    { id: 'tabloid', name: 'Tabloid', note: '11 × 17 in', ...IN(11, 17) },
+    { id: 'in16x20', name: '16 × 20 in', note: 'Poster', ...IN(16, 20) },
+    { id: 'in20x30', name: '20 × 30 in', note: 'Poster', ...IN(20, 30) },
+    { id: 'in24x36', name: '24 × 36 in', note: 'Large poster', ...IN(24, 36) },
+  ],
+  cm: [
+    { id: 'cm9x13', name: '9 × 13 cm', note: 'Small photo', ...CM(9, 13) },
+    { id: 'cm10x15', name: '10 × 15 cm', note: 'Standard photo', ...CM(10, 15) },
+    { id: 'cm13x18', name: '13 × 18 cm', note: 'Photo / card', ...CM(13, 18) },
+    { id: 'cm15x20', name: '15 × 20 cm', note: 'Photo', ...CM(15, 20) },
+    { id: 'cm20x25', name: '20 × 25 cm', note: 'Frame', ...CM(20, 25) },
+    { id: 'cm20x30', name: '20 × 30 cm', note: 'Large photo', ...CM(20, 30) },
+    { id: 'cm30x30', name: '30 × 30 cm', note: 'Square', ...CM(30, 30) },
+    { id: 'cm30x40', name: '30 × 40 cm', note: 'Poster', ...CM(30, 40) },
+    { id: 'cm50x70', name: '50 × 70 cm', note: 'Large poster', ...CM(50, 70) },
+    { id: 'a5', name: 'A5', note: '14.8 × 21 cm', ...CM(14.8, 21) },
+    { id: 'a4', name: 'A4', note: '21 × 29.7 cm', ...CM(21, 29.7) },
+    { id: 'a3', name: 'A3', note: '29.7 × 42 cm', ...CM(29.7, 42) },
+  ],
+};
+// Closest standard size in a list, matched in the current orientation
+function nearestPreset(list, w, h) {
+  const lo = Math.min(w, h), hi = Math.max(w, h);
+  let best = null, bd = Infinity;
+  list.forEach(p => { const d = Math.abs(Math.log(Math.min(p.w, p.h) / lo)) + Math.abs(Math.log(Math.max(p.w, p.h) / hi)); if (d < bd) { bd = d; best = p; } });
+  return best;
+}
 const PPIS = [{ v: 72, name: 'Screen' }, { v: 150, name: 'Draft print' }, { v: 300, name: 'Photo print' }];
 const BORDER_COLORS = ['#FFFFFF', '#F3EFE6', '#15171C', '#8A8F99', '#3046E8'];
 const BG_COLORS = ['#FFFFFF', '#F3EFE6', '#E4E0D8', '#15171C', '#2F4F3E', '#E5B3BB'];
@@ -471,7 +502,7 @@ const BORDER_PRESETS = [0, 2, 5, 10];
 // ---------- state ----------
 const S = {
   step: 1, reached: 1,
-  unit: 'in', wIn: 8, hIn: 10, preset: '8x10', ppi: 300,
+  unit: 'in', wIn: 8, hIn: 10, preset: 'in8x10', ppi: 300,
   photos: [], mode: 'grid',
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
@@ -498,21 +529,22 @@ function buildStep1() {
   // presets
   const box = $('presets'); box.textContent = '';
   const land = S.wIn > S.hIn;
-  PRESETS.forEach(p => {
+  PRESETS[S.unit].forEach(p => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'preset' + (S.preset === p.id ? ' on' : '');
     const w = land ? Math.max(p.w, p.h) : Math.min(p.w, p.h), h = land ? Math.min(p.w, p.h) : Math.max(p.w, p.h);
     const ico = document.createElement('span'); ico.className = 'ico'; const i = document.createElement('i');
     const k = 20 / Math.max(w, h); i.style.width = (w * k) + 'px'; i.style.height = (h * k) + 'px'; ico.appendChild(i);
     const t = document.createElement('span'); const nb = document.createElement('b'); nb.textContent = p.name;
-    const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = S.unit === 'in' ? `${+w.toFixed(2)}×${+h.toFixed(2)}″` : `${+(w * 2.54).toFixed(1)}×${+(h * 2.54).toFixed(1)} cm`;
+    const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = p.note;
     t.append(nb, sz); b.append(ico, t);
     b.onclick = () => { S.preset = p.id; setSize(w, h); };
     box.appendChild(b);
   });
   // custom inputs
   const f = S.unit === 'in' ? 1 : 2.54;
-  if (document.activeElement !== $('wIn')) $('wIn').value = +(S.wIn * f).toFixed(2);
-  if (document.activeElement !== $('hIn')) $('hIn').value = +(S.hIn * f).toFixed(2);
+  const dp = S.unit === 'in' ? 2 : 1;
+  if (document.activeElement !== $('wIn')) $('wIn').value = +(S.wIn * f).toFixed(dp);
+  if (document.activeElement !== $('hIn')) $('hIn').value = +(S.hIn * f).toFixed(dp);
   // orientation
   [...$('orient').children].forEach(b => { b.className = (b.dataset.o === 'l') === land && S.wIn !== S.hIn ? 'on' : ''; });
   // ppi
@@ -556,7 +588,14 @@ function onDimsChanged(W0, H0) {
   // a new page shape needs a fresh collage layout so the photos still cover it (re-laid out on entering step 3/4)
   if (Math.abs(kx - ky) > 1e-3 * Math.max(kx, ky)) S.freeReady = false;
 }
-$('unitToggle').onclick = e => { const u = e.target.dataset.unit; if (u) { S.unit = u; buildStep1(); } };
+$('unitToggle').onclick = e => {
+  const u = e.target.dataset.unit; if (!u || u === S.unit) return;
+  const wasStandard = S.preset != null; S.unit = u;
+  if (wasStandard) {
+    const p = nearestPreset(PRESETS[u], S.wIn, S.hIn), land = S.wIn > S.hIn;
+    S.preset = p.id; setSize(land ? Math.max(p.w, p.h) : Math.min(p.w, p.h), land ? Math.min(p.w, p.h) : Math.max(p.w, p.h));
+  } else buildStep1();
+};
 $('orient').onclick = e => {
   const o = e.target.dataset.o; if (!o) return;
   const land = S.wIn > S.hIn;
