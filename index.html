@@ -187,7 +187,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       <div class="card-head">
         <span class="eyebrow">Step 1 of 4</span>
         <h1>What size is your collage?</h1>
-        <p class="lede">Pick a print size and a resolution. Tessera works out the exact pixel size. You can come back and change it at any time.</p>
+        <p class="lede">Pick a print size and a resolution. Tessera works out the rest. You can come back and change it at any time.</p>
       </div>
       <div class="s1">
         <div class="field" style="gap:20px">
@@ -221,8 +221,6 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
         <div class="preview1">
           <div class="paperwrap"><div class="paper" id="paper"><span id="paperLabel"></span></div></div>
           <dl class="readout">
-            <dt>Pixels</dt><dd id="roPx"></dd>
-            <dt>Megapixels</dt><dd id="roMp"></dd>
             <dt>Print size</dt><dd id="roPrint"></dd>
             <dt>Resolution</dt><dd id="roPpi"></dd>
           </dl>
@@ -444,7 +442,7 @@ function fmtLen(inches, digits) {
   return S.unit === 'in' ? `${+inches.toFixed(digits ?? 2)} in` : `${+(inches * 2.54).toFixed(digits ?? 1)} cm`;
 }
 function fmtMm(mm) {
-  return (S.unit === 'in' ? `${+(mm / 25.4).toFixed(2)} in` : `${+mm.toFixed(1)} mm`) + ` · ${Math.round(mm2px(mm))} px`;
+  return S.unit === 'in' ? `${+(mm / 25.4).toFixed(2)} in` : `${+(mm / 10).toFixed(2)} cm`;
 }
 
 // ================= STEP 1 =================
@@ -488,9 +486,7 @@ function buildStep1() {
 }
 function updateReadout() {
   const [W, H] = dims(), mp = W * H / 1e6;
-  $('roPx').textContent = `${W.toLocaleString()} × ${H.toLocaleString()} px`;
-  $('roMp').textContent = `${mp.toFixed(1)} MP`;
-  $('roPrint').textContent = `${+S.wIn.toFixed(2)} × ${+S.hIn.toFixed(2)} in · ${+(S.wIn * 2.54).toFixed(1)} × ${+(S.hIn * 2.54).toFixed(1)} cm`;
+  $('roPrint').textContent = `${fmtLen(S.wIn)} × ${fmtLen(S.hIn)}`;
   $('roPpi').textContent = `${S.ppi} ppi`;
   const note = $('roNote');
   if (mp > 60) { note.className = 'note warn'; note.textContent = 'This is a very large image. Exporting may fail on phones and tablets; lower the resolution if it does.'; }
@@ -978,7 +974,7 @@ function swatchRow(boxId, colors, current, onPick, id) {
 }
 function buildStep3() {
   $('bw').max = 20; $('bw').value = S.borderMm; $('bwV').textContent = fmtMm(S.borderMm);
-  chipRow('bwChips', BORDER_PRESETS.map(v => ({ v })), S.borderMm, x => x.v === 0 ? '0' : (S.unit === 'in' ? `${+(x.v / 25.4).toFixed(2)}″` : `${x.v} mm`), v => { S.borderMm = v; styleChanged(); });
+  chipRow('bwChips', BORDER_PRESETS.map(v => ({ v })), S.borderMm, x => x.v === 0 ? '0' : (S.unit === 'in' ? `${+(x.v / 25.4).toFixed(2)} in` : `${+(x.v / 10).toFixed(2)} cm`), v => { S.borderMm = v; styleChanged(); });
   swatchRow('bcol', BORDER_COLORS, S.borderColor, (c, final) => { S.borderColor = c; if (final) buildStep3(); draw(); }, 'borderColorCustom');
   $('sh').value = S.shadow; $('shV').textContent = S.shadow === 0 ? 'off' : S.shadow + '%';
   chipRow('shChips', SHADOW_PRESETS, S.shadow, x => x.name, v => { S.shadow = v; buildStep3(); draw(); });
@@ -1035,7 +1031,7 @@ function buildStep4() {
   $('colsV').textContent = (packed ? currentRows() : currentCols()) + ((packed ? S.rows : S.cols) ? '' : ' · auto');
   $('colAuto').classList.toggle('on', !(packed ? S.rows : S.cols));
   const [W, H] = dims();
-  $('exportDims').textContent = `${W} × ${H} px · ${S.ppi} ppi · ${fmtLen(S.wIn)} × ${fmtLen(S.hIn)}`;
+  $('exportDims').textContent = `${fmtLen(S.wIn)} × ${fmtLen(S.hIn)} · ${S.ppi} ppi`;
   refreshSel(); updUndo();
 }
 $('zoom').oninput = () => { const e = selEntry(); if (!e) return; e.it.zoom = +$('zoom').value / 100; e.it.auto = false; draw(); refreshSelValues(); };
@@ -1120,7 +1116,7 @@ async function exportCollage() {
     const blob = await new Promise(r => c.toBlob(r, fmt === 'png' ? 'image/png' : 'image/jpeg', .94));
     if (!blob) throw new Error('toBlob');
     const out = await withDpi(blob, fmt, S.ppi);
-    const name = `collage-${+S.wIn.toFixed(2)}x${+S.hIn.toFixed(2)}in-${S.ppi}ppi.${fmt}`;
+    const f = S.unit === 'in' ? 1 : 2.54, name = `collage-${+(S.wIn * f).toFixed(1)}x${+(S.hIn * f).toFixed(1)}${S.unit}-${S.ppi}ppi.${fmt}`;
     if (downloads) {
       try { await downloads.save({ filename: name, data: out }); toast('Saved ' + name); }
       catch (err) { toast(err && err.code === 'declined' ? 'Download cancelled' : 'Saving is not available here. Open the page in a browser.'); }
@@ -1146,7 +1142,7 @@ function go(step) {
   if (step === 2) buildStep2();
   if (step >= 3) {
     const [W, H] = dims();
-    $('stageTag').textContent = `${fmtLen(S.wIn)} × ${fmtLen(S.hIn)} · ${W} × ${H} px · ${S.ppi} ppi`;
+    $('stageTag').textContent = `${fmtLen(S.wIn)} × ${fmtLen(S.hIn)} · ${S.ppi} ppi`;
     $('stageHint').textContent = step === 3 ? 'Live preview · arrange and zoom photos in the next step' : '';
     buildStep3();
   }
