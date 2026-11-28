@@ -7,7 +7,7 @@
 <title>Tessera Collage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&display=swap">
 <style>
 /* Layout: four-step wizard. Steps 1–2 are centered cards; steps 3–4 share a workspace with a control rail and a live print preview. */
 :root {
@@ -150,6 +150,14 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .stage-tag { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font-family: var(--f-mono); font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; white-space: nowrap; pointer-events: none; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 .stage-hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 
+.stk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 6px; max-height: 330px; overflow-y: auto; padding: 2px; flex-shrink: 0; }
+.stk { border: 1px solid var(--line); background: var(--stage); border-radius: 8px; padding: 0; cursor: pointer; height: 74px; overflow: hidden; max-width: 100%; }
+.stk:hover { border-color: var(--accent); }
+.stk canvas { width: 100%; height: 100%; display: block; }
+.stk-custom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.stk-custom input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 8px; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
 
 @media (max-width: 860px) {
@@ -345,6 +353,31 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
         </div>
       </div>
 
+      <div class="field" id="stkSection">
+        <div class="label">Stickers <span class="val">click one to add it</span></div>
+        <div class="stk-grid" id="stkGrid"></div>
+        <div class="label">Sticker color</div>
+        <div class="swatches" id="stkColors"></div>
+        <label class="check"><input type="checkbox" id="stkEdge"> White sticker edge</label>
+        <div class="label">Your own words</div>
+        <div class="stk-custom">
+          <input type="text" id="stkText" maxlength="40" placeholder="e.g. Summer 2026" aria-label="Sticker text">
+          <button class="btn small" type="button" id="stkAddText">Add</button>
+        </div>
+        <select id="stkFont" aria-label="Sticker lettering"></select>
+        <button class="btn small" type="button" id="stkUpload">Upload your own PNG sticker</button>
+        <div class="box" id="stkSel" hidden>
+          <div class="label">Selected sticker</div>
+          <div class="hint">Drag to move, pull a corner to resize, use the round knob to rotate. Color and edge above apply to it.</div>
+          <div class="label">Rotation <span class="val" id="stkRotV"></span></div>
+          <input type="range" id="stkRot" min="-45" max="45" step="1" aria-label="Sticker rotation">
+          <div class="grid2">
+            <button class="btn small" type="button" id="stkDup">Duplicate</button>
+            <button class="btn small danger" type="button" id="stkDel">Delete sticker</button>
+          </div>
+        </div>
+      </div>
+
       <div class="field">
         <div class="label">Selected photo <span class="val" id="selName">none</span></div>
         <div class="box">
@@ -400,6 +433,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   </section>
 </div>
 <input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="stkFile" accept="image/png,image/webp,image/svg+xml,image/gif" hidden>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -432,6 +466,7 @@ const S = {
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
+  stickers: [], stk: null, stkStyle: { color: 'gold', edge: true },
 };
 let nextPhoto = 1;
 
@@ -507,6 +542,7 @@ function setPpi(v) { const [W0, H0] = dims(); S.ppi = v; onDimsChanged(W0, H0); 
 function onDimsChanged(W0, H0) {
   const [W1, H1] = dims(), kx = W1 / W0, ky = H1 / H0, k = Math.min(kx, ky);
   S.free.forEach(it => { it.x *= kx; it.y *= ky; it.cw *= k; it.ch *= k; });
+  S.stickers.forEach(st => { st.x *= kx; st.y *= ky; st.h *= k; });
 }
 $('unitToggle').onclick = e => { const u = e.target.dataset.unit; if (u) { S.unit = u; buildStep1(); } };
 $('orient').onclick = e => {
@@ -761,6 +797,7 @@ function renderArt(g, px) {
   } else {
     S.free.forEach(it => { const p = photo(it.img); if (p) drawPhoto(g, p, it, it.x, it.y, it.rot, it.cw, it.ch, px); });
   }
+  S.stickers.forEach(st => drawSticker(g, st, px));
 }
 
 // ---------- stage ----------
@@ -796,6 +833,7 @@ function draw() {
     g.globalAlpha = .75; g.fillStyle = stageCol; g.fill('evenodd'); g.restore();
   }
   if (S.step === 4 && S.sel != null) drawSelection(g);
+  if (S.step === 4 && S.stk != null) drawStkSelection(g);
 }
 function drawSelection(g) {
   const col = swapMode ? '#E89A00' : '#3046E8';
@@ -863,6 +901,248 @@ function panBy(dxCss, dyCss) {
   if (q.my > .5) e.it.oy = clamp(e.it.oy + ly / q.my, -1, 1);
 }
 
+// ================= STICKERS =================
+const STK_FONTS = {
+  gv: { fam: '"Great Vibes", cursive', w: 400, name: 'Elegant script' },
+  ps: { fam: '"Pinyon Script", cursive', w: 400, name: 'Classic copperplate' },
+  ab: { fam: '"Alex Brush", cursive', w: 400, name: 'Brush pen' },
+  pa: { fam: 'Parisienne, cursive', w: 400, name: 'Romantic' },
+  al: { fam: 'Allura, cursive', w: 400, name: 'Flowing' },
+  ds: { fam: '"Dancing Script", cursive', w: 600, name: 'Casual' },
+};
+const STICKERS = [
+  { main: 'Best Dad', sub: 'in the world', font: 'gv', deco: 'lines heart' },
+  { main: 'Best Mom', sub: 'in the world', font: 'gv', deco: 'lines heart' },
+  { main: 'Grandma', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
+  { main: 'Grandpa', sub: "world's best", font: 'pa', deco: 'lines', subTop: true },
+  { main: 'Happy Birthday', sub: '', font: 'ps', deco: 'stars' },
+  { main: 'Love you', sub: 'forever & always', font: 'ab', deco: 'lines heart' },
+  { main: 'Family', sub: 'is everything', font: 'gv', deco: 'swash' },
+  { main: 'Our Little Family', sub: '', font: 'gv', deco: 'heart swash' },
+  { main: 'Happy Anniversary', sub: '', font: 'ps', deco: 'heart' },
+  { main: 'Just Married', sub: 'mr & mrs', font: 'gv', deco: 'lines heart' },
+  { main: 'Best Friends', sub: 'forever', font: 'ab', deco: 'lines heart' },
+  { main: 'Welcome', sub: 'little one', font: 'gv', deco: 'stars lines' },
+  { main: "Happy Mother's Day", sub: '', font: 'pa', deco: 'heart' },
+  { main: "Happy Father's Day", sub: '', font: 'pa', deco: 'swash' },
+  { main: 'Sweet Memories', sub: '', font: 'al', deco: 'swash' },
+  { main: 'Home Sweet Home', sub: '', font: 'al', deco: 'heart' },
+  { main: 'Merry Christmas', sub: '& happy new year', font: 'ps', deco: 'stars' },
+  { main: 'Congrats Grad', sub: 'class of ' + new Date().getFullYear(), font: 'gv', deco: 'stars lines' },
+  { main: 'Adventure awaits', sub: '', font: 'ds', deco: 'swash' },
+  { main: 'Summer Vibes', sub: '', font: 'ds', deco: 'stars' },
+  { main: 'Thank You', sub: 'so much', font: 'gv', deco: 'lines' },
+  { main: 'Love', sub: '', font: 'gv', deco: 'heart swash' },
+];
+const STK_COLORS = {
+  gold: { name: 'Gold', stops: ['#9C6B1E', '#E9C46A', '#FFF1C1', '#C8922E', '#F2D27A'] },
+  rose: { name: 'Rose gold', stops: ['#9E5560', '#E7A9A0', '#FBE1DA', '#B76E79', '#EDB9B0'] },
+  white: { name: 'White', solid: '#FFFFFF' },
+  ink: { name: 'Ink black', solid: '#1E1B18' },
+  navy: { name: 'Navy', solid: '#1F2E4D' },
+  wine: { name: 'Burgundy', solid: '#7A1F33' },
+};
+const SUBF = '600 22px "Cormorant Garamond", Georgia, serif', SUB_SP = 5;
+const stkImgs = new Map(); let nextStk = 1;
+const layCache = new Map();
+const stkCtx = document.createElement('canvas').getContext('2d');
+function subWidth(t) { stkCtx.font = SUBF; let w = 0; for (const ch of t) w += stkCtx.measureText(ch).width; return w + Math.max(0, [...t].length - 1) * SUB_SP; }
+// Lay a sticker out in its own units (script size 100), centered later
+function stLayout(def) {
+  const key = JSON.stringify(def); if (layCache.has(key)) return layCache.get(key);
+  const F = STK_FONTS[def.font] || STK_FONTS.gv, font = `${F.w} 100px ${F.fam}`, has = k => (def.deco || '').split(' ').includes(k);
+  stkCtx.font = font;
+  const m = stkCtx.measureText(def.main || ' ');
+  const asc = m.actualBoundingBoxAscent || 80, desc = m.actualBoundingBoxDescent || 28;
+  const bl = m.actualBoundingBoxLeft || 0, br = m.actualBoundingBoxRight || m.width, mainW = bl + br;
+  const sub = def.sub ? def.sub.toUpperCase() : '', sw = sub ? subWidth(sub) : 0;
+  const pad = 24, lineLen = 44, lineGap = 14, heartW = has('heart') ? 36 : 0;
+  const subRowW = sw + (has('lines') && sub ? 2 * (lineLen + lineGap) : 0);
+  const w = Math.max(mainW + heartW, subRowW) + pad * 2;
+  const ops = []; let y = pad;
+  const subRow = () => {
+    const base = y + 18, x = w / 2 - sw / 2;
+    ops.push({ t: 'sub', x, y: base, text: sub });
+    if (has('lines')) ops.push({ t: 'lines', y: base - 7, a: [x - lineGap - lineLen, x - lineGap], b: [x + sw + lineGap, x + sw + lineGap + lineLen] });
+    y += 24;
+  };
+  if (has('stars')) { ops.push({ t: 'stars', y: y + 10, cx: w / 2 }); y += 28; }
+  if (sub && def.subTop) { subRow(); y += 6; }
+  const start = (w - mainW - heartW) / 2;
+  ops.push({ t: 'main', x: start + bl, y: y + asc });
+  if (heartW) ops.push({ t: 'heart', cx: start + mainW + heartW * .6, cy: y + asc * .38, r: 13 });
+  y += asc + desc;
+  if (has('swash')) { ops.push({ t: 'swash', y: y + 6, x1: w / 2 - mainW * .42, x2: w / 2 + mainW * .42 }); y += 24; }
+  if (sub && !def.subTop) { y += 8; subRow(); }
+  const L = { w, h: y + pad, ops, font, main: def.main || '' };
+  layCache.set(key, L); return L;
+}
+function heartPath(g, cx, cy, r) {
+  g.beginPath(); g.moveTo(cx, cy + r * .95);
+  g.bezierCurveTo(cx - r * 1.7, cy - r * .2, cx - r * .75, cy - r * 1.35, cx, cy - r * .45);
+  g.bezierCurveTo(cx + r * .75, cy - r * 1.35, cx + r * 1.7, cy - r * .2, cx, cy + r * .95); g.closePath();
+}
+function sparklePath(g, cx, cy, r) {
+  g.beginPath(); g.moveTo(cx, cy - r);
+  g.quadraticCurveTo(cx, cy, cx + r, cy); g.quadraticCurveTo(cx, cy, cx, cy + r);
+  g.quadraticCurveTo(cx, cy, cx - r, cy); g.quadraticCurveTo(cx, cy, cx, cy - r); g.closePath();
+}
+function drawOps(g, L, edge) {
+  const shape = path => { path(); if (edge) { g.lineWidth = 10; g.stroke(); } g.fill(); };
+  for (const op of L.ops) {
+    if (op.t === 'main') { g.font = L.font; if (edge) { g.lineWidth = 16; g.strokeText(L.main, op.x, op.y); } else g.fillText(L.main, op.x, op.y); }
+    else if (op.t === 'sub') {
+      g.font = SUBF; let x = op.x;
+      for (const ch of op.text) { if (edge) { g.lineWidth = 9; g.strokeText(ch, x, op.y); } else g.fillText(ch, x, op.y); x += g.measureText(ch).width + SUB_SP; }
+    } else if (op.t === 'lines') {
+      g.lineWidth = edge ? 10 : 2; g.beginPath();
+      g.moveTo(op.a[0], op.y); g.lineTo(op.a[1], op.y); g.moveTo(op.b[0], op.y); g.lineTo(op.b[1], op.y); g.stroke();
+    } else if (op.t === 'heart') shape(() => heartPath(g, op.cx, op.cy, op.r));
+    else if (op.t === 'stars') { [[-30, 6], [0, 11], [30, 6]].forEach(([dx, r]) => shape(() => sparklePath(g, op.cx + dx, op.y, r))); }
+    else if (op.t === 'swash') shape(() => {
+      const { x1, x2, y } = op, mid = (x1 + x2) / 2;
+      g.beginPath(); g.moveTo(x1, y); g.quadraticCurveTo(mid, y + 18, x2, y - 6); g.quadraticCurveTo(mid, y + 10, x1, y); g.closePath();
+    });
+  }
+}
+function stkPaint(g, color, w, h) {
+  const c = STK_COLORS[color] || STK_COLORS.gold;
+  if (!c.stops) return c.solid;
+  const gr = g.createLinearGradient(0, 0, w, h); c.stops.forEach((st, i) => gr.addColorStop(i / (c.stops.length - 1), st)); return gr;
+}
+function stkSize(st) {
+  if (st.kind === 'img') { const im = stkImgs.get(st.imgId); return [st.h * (im ? im.ar : 1), st.h]; }
+  const L = stLayout(st.def); return [L.w * st.h / L.h, st.h];
+}
+function drawSticker(g, st, px) {
+  g.save(); g.translate(st.x, st.y); g.rotate(st.rot);
+  if (st.kind === 'img') {
+    const im = stkImgs.get(st.imgId);
+    if (im) { const w = st.h * im.ar; g.imageSmoothingQuality = 'high'; g.drawImage(im.src, -w / 2, -st.h / 2, w, st.h); }
+    g.restore(); return;
+  }
+  const L = stLayout(st.def), k = st.h / L.h;
+  g.scale(k, k); g.translate(-L.w / 2, -L.h / 2);
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  if (st.edge) {
+    const edgeCol = st.color === 'white' ? '#1E1B18' : '#FFFFFF';
+    g.fillStyle = g.strokeStyle = edgeCol;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 10 * k * px; g.shadowOffsetY = 3 * k * px; drawOps(g, L, true); g.restore();
+    drawOps(g, L, true);
+  }
+  const paint = stkPaint(g, st.color, L.w, L.h);
+  g.save(); g.fillStyle = g.strokeStyle = paint;
+  if (!st.edge) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 7 * k * px; g.shadowOffsetY = 2 * k * px; }
+  drawOps(g, L, false); g.restore();
+  g.restore();
+}
+const stkById = id => S.stickers.find(x => x.id === id);
+function stkLocal(st, p) {
+  const dx = p.x - (V.ox + st.x * V.sc), dy = p.y - (V.oy + st.y * V.sc), c = Math.cos(-st.rot), sn = Math.sin(-st.rot);
+  return { x: dx * c - dy * sn, y: dx * sn + dy * c };
+}
+function hitSticker(p) {
+  for (let i = S.stickers.length - 1; i >= 0; i--) {
+    const st = S.stickers[i], [w, h] = stkSize(st), q = stkLocal(st, p);
+    if (Math.abs(q.x) <= w * V.sc / 2 && Math.abs(q.y) <= h * V.sc / 2) return st.id;
+  }
+  return null;
+}
+function stickerHandle(p, touch) {
+  const st = S.stk != null && stkById(S.stk); if (!st) return null;
+  const [w0, h0] = stkSize(st), q = stkLocal(st, p), w = w0 * V.sc / 2, h = h0 * V.sc / 2, tol = touch ? 20 : 11;
+  if (Math.hypot(q.x, q.y + h + KNOB) < tol + 3) return 'rotate';
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (Math.abs(q.x - sx * w) < tol && Math.abs(q.y - sy * h) < tol) return 'scale';
+  return null;
+}
+function drawStkSelection(g) {
+  const st = stkById(S.stk); if (!st) return;
+  const [w0, h0] = stkSize(st), w = w0 * V.sc, h = h0 * V.sc;
+  g.save(); g.translate(V.ox + st.x * V.sc, V.oy + st.y * V.sc); g.rotate(st.rot);
+  g.strokeStyle = '#3046E8'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.strokeRect(-w / 2, -h / 2, w, h); g.setLineDash([]);
+  g.beginPath(); g.moveTo(0, -h / 2); g.lineTo(0, -h / 2 - KNOB); g.stroke();
+  g.fillStyle = '#FFFFFF';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { g.fillRect(sx * w / 2 - HANDLE, sy * h / 2 - HANDLE, HANDLE * 2, HANDLE * 2); g.strokeRect(sx * w / 2 - HANDLE, sy * h / 2 - HANDLE, HANDLE * 2, HANDLE * 2); });
+  g.beginPath(); g.arc(0, -h / 2 - KNOB, 7, 0, 7); g.fill(); g.stroke();
+  g.restore();
+}
+function addSticker(base) {
+  // spread new stickers over the page instead of stacking them in the middle
+  const SPOTS = [[.5, .82], [.5, .18], [.5, .5], [.3, .32], [.7, .68], [.7, .3], [.3, .7]];
+  const [fx, fy] = SPOTS[S.stickers.length % SPOTS.length], [W, H] = dims();
+  const st = Object.assign({ id: nextStk++, x: W * fx, y: H * fy, rot: (Math.random() - .5) * .12 }, base);
+  const [w, h] = stkSize(Object.assign({}, st, { h: 1 }));
+  st.h = Math.min(H * .15, (W * .55) / (w / h));
+  S.stickers.push(st); S.stk = st.id; S.sel = null; swapMode = false;
+  commit(); refreshSel(); draw();
+}
+function addTextSticker(def) { addSticker({ kind: 'text', def, color: S.stkStyle.color, edge: S.stkStyle.edge }); }
+function buildStickerUI() {
+  const grid = $('stkGrid'); grid.textContent = '';
+  STICKERS.forEach(def => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'stk';
+    b.setAttribute('aria-label', 'Add sticker: ' + def.main + (def.sub ? ' ' + def.sub : ''));
+    b.title = def.main + (def.sub ? ' · ' + def.sub : '');
+    const c = document.createElement('canvas'); c.width = 280; c.height = 158; b.appendChild(c);
+    const g = c.getContext('2d'), L = stLayout(def), k = Math.min(c.width * .9 / L.w, c.height * .86 / L.h);
+    drawSticker(g, { kind: 'text', def, color: S.stkStyle.color, edge: S.stkStyle.edge, x: c.width / 2, y: c.height / 2, h: L.h * k, rot: 0 }, 1);
+    b.onclick = () => addTextSticker(Object.assign({}, def));
+    grid.appendChild(b);
+  });
+  const cols = $('stkColors'); cols.textContent = '';
+  Object.entries(STK_COLORS).forEach(([id, c]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (S.stkStyle.color === id ? ' on' : '');
+    b.style.background = c.stops ? `linear-gradient(135deg, ${c.stops.join(', ')})` : c.solid;
+    b.setAttribute('aria-label', c.name); b.title = c.name;
+    b.onclick = () => {
+      S.stkStyle.color = id;
+      const st = S.stk != null && stkById(S.stk); if (st && st.kind === 'text') { st.color = id; commit(); draw(); }
+      buildStickerUI();
+    };
+    cols.appendChild(b);
+  });
+  $('stkEdge').checked = S.stkStyle.edge;
+  const sel = $('stkFont');
+  if (!sel.options.length) Object.entries(STK_FONTS).forEach(([id, f]) => { const o = document.createElement('option'); o.value = id; o.textContent = f.name; sel.appendChild(o); });
+  refreshStk();
+}
+function refreshStk() {
+  const st = S.stk != null && stkById(S.stk);
+  $('stkSel').hidden = !st;
+  if (!st) return;
+  const d = Math.round(st.rot / DEG);
+  if (document.activeElement !== $('stkRot')) $('stkRot').value = clamp(d, -45, 45);
+  $('stkRotV').textContent = d + '°';
+}
+$('stkEdge').onchange = () => {
+  S.stkStyle.edge = $('stkEdge').checked;
+  const st = S.stk != null && stkById(S.stk); if (st && st.kind === 'text') { st.edge = S.stkStyle.edge; commit(); draw(); }
+  buildStickerUI();
+};
+$('stkAddText').onclick = () => {
+  const t = $('stkText').value.trim();
+  if (!t) { toast('Type the words for your sticker first.'); $('stkText').focus(); return; }
+  addTextSticker({ main: t, sub: '', font: $('stkFont').value, deco: '' });
+};
+$('stkText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('stkAddText').click(); } };
+$('stkUpload').onclick = () => { $('stkFile').value = ''; $('stkFile').click(); };
+$('stkFile').onchange = () => {
+  const f = $('stkFile').files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { const id = 'u' + nextStk; stkImgs.set(id, { src: im, ar: im.naturalWidth / im.naturalHeight }); addSticker({ kind: 'img', imgId: id }); };
+  im.onerror = () => toast('That file could not be opened. Use a PNG with a transparent background.');
+  im.src = url;
+};
+$('stkRot').oninput = () => { const st = stkById(S.stk); if (st) { st.rot = +$('stkRot').value * DEG; $('stkRotV').textContent = $('stkRot').value + '°'; draw(); } };
+$('stkRot').onchange = commit;
+function delSticker() { S.stickers = S.stickers.filter(x => x.id !== S.stk); S.stk = null; commit(); refreshSel(); draw(); }
+$('stkDel').onclick = delSticker;
+$('stkDup').onclick = () => {
+  const st = stkById(S.stk); if (!st) return;
+  const c = JSON.parse(JSON.stringify(st)), [W] = dims(); c.id = nextStk++; c.x += W * .03; c.y += W * .03;
+  S.stickers.push(c); S.stk = c.id; commit(); refreshSel(); draw();
+};
+
 // ---------- pointer ----------
 const ptrs = new Map(); let act = null;
 cv.addEventListener('pointerdown', e => {
@@ -870,18 +1150,37 @@ cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   const p = pt(e); ptrs.set(e.pointerId, p);
   const touch = e.pointerType !== 'mouse';
+  if (ptrs.size === 2 && act && act.stk != null) {
+    const [a, b] = [...ptrs.values()], st = stkById(act.stk);
+    act = { mode: 'spinch', stk: act.stk, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), h: st.h, rot: st.rot, changed: true };
+    return;
+  }
   if (ptrs.size === 2 && act && act.id != null) {
     const [a, b] = [...ptrs.values()], en = selEntry();
     act = { mode: 'pinch', id: act.id, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: effZoom(photo(S.sel), en.it, en.cw, en.ch), rot: en.it.rot || 0, cw: en.it.cw, ch: en.it.ch, changed: true };
     return;
   }
   if (ptrs.size > 1) return;
-  const hnd = hitHandle(p, touch);
+  const sh = !swapMode && stickerHandle(p, touch);
+  if (sh) {
+    const st = stkById(S.stk), c = { x: V.ox + st.x * V.sc, y: V.oy + st.y * V.sc };
+    act = { mode: 's' + sh, stk: st.id, c, d0: Math.hypot(p.x - c.x, p.y - c.y), a0: Math.atan2(p.y - c.y, p.x - c.x), h: st.h, rot: st.rot };
+    return;
+  }
+  const hnd = S.stk == null && hitHandle(p, touch);
   if (hnd) {
     const it = S.free.find(x => x.img === S.sel), c = { x: V.ox + it.x * V.sc, y: V.oy + it.y * V.sc };
     act = { mode: hnd, id: S.sel, c, d0: Math.hypot(p.x - c.x, p.y - c.y), a0: Math.atan2(p.y - c.y, p.x - c.x), cw: it.cw, ch: it.ch, rot: it.rot };
     return;
   }
+  const sid = swapMode ? null : hitSticker(p);
+  if (sid != null) {
+    const st = stkById(sid), L = toL(p);
+    S.stk = sid; S.sel = null;
+    act = { mode: 'smove', stk: sid, dx: L.x - st.x, dy: L.y - st.y };
+    refreshSel(); draw(); return;
+  }
+  S.stk = null;
   const id = hit(p);
   if (swapMode && id != null && S.sel != null) {
     if (id !== S.sel) {
@@ -904,6 +1203,22 @@ cv.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') hoverCursor(p); return; }
   ptrs.set(e.pointerId, p);
   if (!act) return;
+  if (act.stk != null) {
+    const st = stkById(act.stk); if (!st) return;
+    const [W, H] = dims(), minH = Math.min(W, H) * .03;
+    if (act.mode === 'spinch') {
+      if (ptrs.size < 2) return;
+      const [a, b] = [...ptrs.values()];
+      st.h = Math.max(minH, act.h * Math.hypot(a.x - b.x, a.y - b.y) / act.d); st.rot = act.rot + Math.atan2(b.y - a.y, b.x - a.x) - act.ang;
+    } else if (act.mode === 'smove') { const L = toL(p); st.x = L.x - act.dx; st.y = L.y - act.dy; }
+    else if (act.mode === 'sscale') st.h = Math.max(minH, act.h * Math.hypot(p.x - act.c.x, p.y - act.c.y) / Math.max(1, act.d0));
+    else if (act.mode === 'srotate') {
+      let r = act.rot + Math.atan2(p.y - act.c.y, p.x - act.c.x) - act.a0;
+      const step = e.shiftKey ? 15 * DEG : 90 * DEG, tol = e.shiftKey ? 7.5 * DEG : 3 * DEG, near = Math.round(r / step) * step;
+      if (Math.abs(r - near) < tol) r = near; st.rot = r;
+    }
+    act.changed = true; draw(); refreshStk(); return;
+  }
   if (act.mode === 'pinch') {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()], s = Math.hypot(a.x - b.x, a.y - b.y) / act.d, en = selEntry();
@@ -928,13 +1243,14 @@ cv.addEventListener('pointermove', e => {
 function endPtr(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
-  if (act && act.mode === 'pinch' && ptrs.size === 1) { act = null; commit(); return; }
+  if (act && (act.mode === 'pinch' || act.mode === 'spinch') && ptrs.size === 1) { act = null; commit(); return; }
   if (ptrs.size === 0) { if (act && act.changed) commit(); act = null; }
 }
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 function hoverCursor(p) {
   if (S.step !== 4) { cv.style.cursor = 'default'; return; }
-  const h = hitHandle(p, false);
+  const h = stickerHandle(p, false) || (S.stk == null && hitHandle(p, false));
+  if (!h && !swapMode && hitSticker(p) != null) { cv.style.cursor = 'move'; return; }
   if (h === 'rotate') cv.style.cursor = 'grab';
   else if (h === 'scale') cv.style.cursor = 'nwse-resize';
   else if (hit(p) != null) cv.style.cursor = swapMode ? 'crosshair' : (S.mode === 'grid' || S.dragWhat === 'photo') ? 'grab' : 'move';
@@ -943,9 +1259,15 @@ function hoverCursor(p) {
 let wheelT;
 cv.addEventListener('wheel', e => {
   if (S.step !== 4) return;
+  const sid = hitSticker(pt(e));
+  if (sid != null) {
+    e.preventDefault(); if (S.stk !== sid) { S.stk = sid; S.sel = null; refreshSel(); }
+    const st = stkById(sid), [W, H] = dims(); st.h = clamp(st.h * Math.exp(-e.deltaY * .0015), Math.min(W, H) * .03, Math.max(W, H) * 2);
+    draw(); clearTimeout(wheelT); wheelT = setTimeout(commit, 350); return;
+  }
   const id = hit(pt(e)); if (id == null) return;
   e.preventDefault();
-  if (S.sel !== id) { S.sel = id; refreshSel(); }
+  if (S.sel !== id || S.stk != null) { S.sel = id; S.stk = null; refreshSel(); draw(); }
   const en = selEntry(); en.it.zoom = clamp(effZoom(photo(S.sel), en.it, en.cw, en.ch) * Math.exp(-e.deltaY * .0015), .5, 4); en.it.auto = false;
   draw(); refreshSelValues(); clearTimeout(wheelT); wheelT = setTimeout(commit, 350);
 }, { passive: false });
@@ -955,8 +1277,9 @@ document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && S.stk != null) { e.preventDefault(); delSticker(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel != null) { e.preventDefault(); $('removeBtn').click(); }
-  else if (e.key === 'Escape') { swapMode = false; S.sel = null; refreshSel(); draw(); }
+  else if (e.key === 'Escape') { swapMode = false; S.sel = null; S.stk = null; refreshSel(); draw(); }
 });
 
 // ================= STEP 3 controls =================
@@ -998,6 +1321,7 @@ $('next3').onclick = () => go(4);
 
 // ================= STEP 4 controls =================
 function refreshSel() {
+  refreshStk();
   const e = selEntry(); if (!e) S.sel = null;
   $('selNone').hidden = !!e; $('selCtl').hidden = !e;
   $('selName').textContent = e ? `${S.photos.findIndex(p => p.id === S.sel) + 1} of ${S.photos.length}` : 'none';
@@ -1023,6 +1347,7 @@ function refreshSelValues() {
   }
 }
 function buildStep4() {
+  buildStickerUI();
   $('gridCtl').hidden = S.mode !== 'grid'; $('freeCtl').hidden = S.mode !== 'collage';
   const packed = S.gridStyle === 'packed';
   [...$('gridStyle').children].forEach(b => { b.className = b.dataset.g === S.gridStyle ? 'on' : ''; });
@@ -1072,12 +1397,12 @@ $('toSize').onclick = () => go(1);
 // ---------- undo (step 4) ----------
 let hist = [], hpos = -1;
 const keep = new Map(); // photos removed during step 4 so undo can restore them
-const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, gridStyle: S.gridStyle, ids: S.photos.map(p => p.id) });
+const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, gridStyle: S.gridStyle, stickers: S.stickers, ids: S.photos.map(p => p.id) });
 function commit() { const s = snap(); if (hist[hpos] === s) return; hist = hist.slice(0, hpos + 1); hist.push(s); if (hist.length > 100) hist.shift(); hpos = hist.length - 1; S.photos.forEach(p => keep.set(p.id, p)); updUndo(); }
 function restore(s) {
   const o = JSON.parse(s);
   S.photos = o.ids.map(id => keep.get(id)).filter(Boolean);
-  S.grid = o.grid; S.free = o.free; S.cols = o.cols; S.rows = o.rows; S.gridStyle = o.gridStyle;
+  S.grid = o.grid; S.free = o.free; S.cols = o.cols; S.rows = o.rows; S.gridStyle = o.gridStyle; S.stickers = o.stickers || []; if (!stkById(S.stk)) S.stk = null;
   if (!S.photos.some(p => p.id === S.sel)) S.sel = null;
   buildStep2(); buildStep4(); draw();
 }
@@ -1168,6 +1493,8 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
 go(1);
+Promise.all(Object.values(STK_FONTS).map(f => document.fonts.load(`${f.w} 100px ${f.fam}`)).concat(document.fonts.load(SUBF)))
+  .catch(() => {}).then(() => { layCache.clear(); if (S.step === 4) buildStickerUI(); draw(); });
 })();
 </script>
 </body>
