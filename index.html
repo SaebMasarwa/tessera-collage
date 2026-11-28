@@ -17,7 +17,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='17' height='20' rx='2' fill='%233046E8' opacity='.55' transform='rotate(-10 11 19)'/%3E%3Crect x='12' y='3' width='17' height='20' rx='2' fill='%233046E8' transform='rotate(8 20 13)'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&family=Tangerine:wght@700&family=Italianno&family=Satisfy&family=Playball&family=Kaushan+Script&family=Pacifico&family=Aref+Ruqaa:wght@700&family=Amiri:wght@700&family=Gulzar&family=Reem+Kufi:wght@600&family=Rakkas&family=Marhey:wght@600&family=Lalezar&family=Bellefair&family=Frank+Ruhl+Libre:wght@500;700&family=Suez+One&family=Amatic+SC:wght@700&family=Playpen+Sans+Hebrew:wght@600&family=Karantina:wght@700&family=Secular+One&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&family=Tangerine:wght@700&family=Italianno&family=Satisfy&family=Playball&family=Kaushan+Script&family=Pacifico&family=Aref+Ruqaa:wght@700&family=Amiri:wght@700&family=Gulzar&family=Reem+Kufi:wght@600&family=Rakkas&family=Marhey:wght@600&family=Lalezar&family=Gveret+Levin&family=Playpen+Sans+Hebrew:wght@600;800&family=Fredoka:wght@700&family=Rubik+Bubbles&family=Rubik+Wet+Paint&display=swap">
 <style>
 /* Layout: four-step wizard. Steps 1–2 are centered cards; steps 3–4 share a workspace with a control rail and a live print preview. */
 :root {
@@ -513,7 +513,7 @@ const S = {
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
-  stickers: [], stk: null, stkStyle: { color: 'gold', edge: true }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'bel' },
+  stickers: [], stk: null, stkStyle: { color: 'gold', edge: true }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'gvl' },
 };
 let nextPhoto = 1;
 
@@ -980,18 +980,17 @@ const STK_FONTS = {
   rak: { lang: 'ar', fam: 'Rakkas, serif', w: 400, name: 'Decorative · مزخرف' },
   mar: { lang: 'ar', fam: 'Marhey, sans-serif', w: 600, name: 'Playful · مرح' },
   lal: { lang: 'ar', fam: 'Lalezar, sans-serif', w: 400, name: 'Bold display · عريض' },
-  bel: { lang: 'he', fam: 'Bellefair, serif', w: 400, name: 'Elegant · אלגנטי' },
-  frk: { lang: 'he', fam: '"Frank Ruhl Libre", serif', w: 700, name: 'Classic · קלאסי' },
-  suez: { lang: 'he', fam: '"Suez One", serif', w: 400, name: 'Festive · חגיגי' },
-  ama: { lang: 'he', fam: '"Amatic SC", sans-serif', w: 700, name: 'Hand-drawn · כתב יד' },
+  gvl: { lang: 'he', fam: '"Gveret Levin", cursive', w: 400, name: 'Handwriting · כתב יד' },
   ppn: { lang: 'he', fam: '"Playpen Sans Hebrew", sans-serif', w: 600, name: 'Playful · שובב' },
-  kar: { lang: 'he', fam: 'Karantina, sans-serif', w: 700, name: 'Tall & dramatic · דרמטי' },
-  sec: { lang: 'he', fam: '"Secular One", sans-serif', w: 400, name: 'Rounded bold · עגול' },
+  ppnb: { lang: 'he', fam: '"Playpen Sans Hebrew", sans-serif', w: 800, name: 'Playful bold · שובב מודגש' },
+  fred: { lang: 'he', fam: 'Fredoka, sans-serif', w: 700, name: 'Rounded · עגול' },
+  bub: { lang: 'he', fam: '"Rubik Bubbles", sans-serif', w: 400, name: 'Bubbles · בועות' },
+  wet: { lang: 'he', fam: '"Rubik Wet Paint", sans-serif', w: 400, name: 'Wet paint · צבע טרי' },
 };
 const LANGS = {
   en: { sample: 'Love', sub: '600 22px "Cormorant Garamond", Georgia, serif', subSize: 22, caps: true },
   ar: { sample: 'عيد حب', sub: '700 26px Amiri, serif', subSize: 26, rtl: true },
-  he: { sample: 'אהבה', sub: '500 26px "Frank Ruhl Libre", serif', subSize: 26, rtl: true },
+  he: { sample: 'אהבה', sub: '600 24px "Playpen Sans Hebrew", sans-serif', subSize: 24, rtl: true },
 };
 const YEAR = new Date().getFullYear(), YEAR_AR = String(YEAR).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const STICKERS = {
@@ -1045,28 +1044,28 @@ const STICKERS = {
     { main: 'حب', sub: '', font: 'rak', deco: 'heart swash' },
   ],
   he: [
-    { main: 'אבא הכי טוב', sub: 'בעולם', font: 'frk', deco: 'lines heart' },
-    { main: 'אמא הכי טובה', sub: 'בעולם', font: 'frk', deco: 'lines heart' },
-    { main: 'סבתא', sub: 'הכי טובה בעולם', font: 'bel', deco: 'lines' },
-    { main: 'סבא', sub: 'הכי טוב בעולם', font: 'bel', deco: 'lines' },
-    { main: 'יום הולדת שמח', sub: '', font: 'suez', deco: 'stars' },
-    { main: 'מזל טוב', sub: '', font: 'suez', deco: 'stars' },
-    { main: 'אוהבים אותך', sub: 'לנצח', font: 'ama', deco: 'lines heart' },
-    { main: 'משפחה', sub: 'זה הכל', font: 'bel', deco: 'swash' },
+    { main: 'אבא הכי טוב', sub: 'בעולם', font: 'gvl', deco: 'lines heart' },
+    { main: 'אמא הכי טובה', sub: 'בעולם', font: 'gvl', deco: 'lines heart' },
+    { main: 'סבתא', sub: 'הכי טובה בעולם', font: 'gvl', deco: 'lines' },
+    { main: 'סבא', sub: 'הכי טוב בעולם', font: 'gvl', deco: 'lines' },
+    { main: 'יום הולדת שמח', sub: '', font: 'bub', deco: 'stars' },
+    { main: 'מזל טוב', sub: '', font: 'ppnb', deco: 'stars' },
+    { main: 'אוהבים אותך', sub: 'לנצח', font: 'gvl', deco: 'lines heart' },
+    { main: 'משפחה', sub: 'זה הכל', font: 'gvl', deco: 'swash' },
     { main: 'המשפחה שלנו', sub: '', font: 'ppn', deco: 'heart' },
-    { main: 'יום נישואין שמח', sub: '', font: 'frk', deco: 'heart' },
-    { main: 'מזל טוב', sub: 'לחתונה', font: 'bel', deco: 'lines heart' },
+    { main: 'יום נישואין שמח', sub: '', font: 'gvl', deco: 'heart' },
+    { main: 'מזל טוב', sub: 'לחתונה', font: 'gvl', deco: 'lines heart' },
     { main: 'ברוכים הבאים', sub: 'לעולם', font: 'ppn', deco: 'stars lines' },
-    { main: 'חברים לנצח', sub: '', font: 'ama', deco: 'heart' },
-    { main: 'זיכרונות מתוקים', sub: '', font: 'bel', deco: 'swash' },
+    { main: 'חברים לנצח', sub: '', font: 'ppnb', deco: 'heart' },
+    { main: 'זיכרונות מתוקים', sub: '', font: 'gvl', deco: 'swash' },
     { main: 'בית חם', sub: '', font: 'ppn', deco: 'heart' },
-    { main: 'שנה טובה', sub: 'ומתוקה', font: 'suez', deco: 'stars lines' },
-    { main: 'חג שמח', sub: '', font: 'suez', deco: 'stars' },
-    { main: 'תודה', sub: 'מכל הלב', font: 'bel', deco: 'lines heart' },
-    { main: 'בהצלחה', sub: '', font: 'sec', deco: 'stars' },
-    { main: 'מזל טוב', sub: 'לבוגרים', font: 'frk', deco: 'stars lines' },
-    { main: 'קיץ כיפי', sub: '', font: 'kar', deco: 'swash' },
-    { main: 'אהבה', sub: '', font: 'bel', deco: 'heart swash' },
+    { main: 'שנה טובה', sub: 'ומתוקה', font: 'gvl', deco: 'stars lines' },
+    { main: 'חג שמח', sub: '', font: 'bub', deco: 'stars' },
+    { main: 'תודה', sub: 'מכל הלב', font: 'gvl', deco: 'lines heart' },
+    { main: 'בהצלחה', sub: '', font: 'fred', deco: 'stars' },
+    { main: 'מזל טוב', sub: 'לבוגרים', font: 'fred', deco: 'stars lines' },
+    { main: 'קיץ כיפי', sub: '', font: 'wet', deco: 'swash' },
+    { main: 'אהבה', sub: '', font: 'gvl', deco: 'heart swash' },
   ],
 };
 const STK_COLORS = {
