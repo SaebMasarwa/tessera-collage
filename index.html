@@ -320,11 +320,16 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       </div>
 
       <div class="field" id="gridCtl">
-        <div class="label">Columns</div>
+        <div class="label">Grid style</div>
+        <div class="toggle" id="gridStyle" role="group" aria-label="Grid style" style="align-self:flex-start">
+          <button type="button" data-g="packed">Fill the page</button><button type="button" data-g="even">Even cells</button>
+        </div>
+        <div class="hint" id="gridStyleHint"></div>
+        <div class="label" id="countLabel">Rows</div>
         <div class="stepper">
-          <button class="btn small" type="button" id="colMinus" aria-label="Fewer columns">−</button>
+          <button class="btn small" type="button" id="colMinus" aria-label="Fewer">−</button>
           <output id="colsV"></output>
-          <button class="btn small" type="button" id="colPlus" aria-label="More columns">+</button>
+          <button class="btn small" type="button" id="colPlus" aria-label="More">+</button>
           <button class="btn small" type="button" id="colAuto">Auto</button>
         </div>
         <div class="label">All photos</div>
@@ -427,7 +432,7 @@ const S = {
   unit: 'in', wIn: 8, hIn: 10, preset: '8x10', ppi: 300,
   photos: [], mode: 'grid',
   borderMm: 3, borderColor: '#FFFFFF', shadow: 25, gapMm: 4, marginMm: 6, bg: '#F3EFE6',
-  cols: null, grid: [], free: [], freeReady: false,
+  gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
 };
 let nextPhoto = 1;
@@ -586,7 +591,7 @@ function syncLists() {
   S.grid = S.grid.filter(g => ids.has(g.img));
   S.free = S.free.filter(f => ids.has(f.img));
   S.photos.forEach(p => {
-    if (!S.grid.some(g => g.img === p.id)) S.grid.push({ img: p.id, zoom: 1, ox: 0, oy: 0 });
+    if (!S.grid.some(g => g.img === p.id)) S.grid.push({ img: p.id, zoom: 1, ox: 0, oy: 0, auto: true });
     if (S.freeReady && !S.free.some(f => f.img === p.id)) S.free.push(newFree(p));
   });
   if (!S.photos.length) { S.freeReady = false; S.free = []; }
@@ -634,7 +639,56 @@ function autoCols(n, W, H) {
   }
   return best;
 }
-function gridCells() {
+// Split photos (in order) into r rows whose aspect-ratio sums are as even as possible
+function partition(ars, r) {
+  const n = ars.length, pre = [0]; ars.forEach(a => pre.push(pre[pre.length - 1] + a));
+  const T = pre[n] / r, INF = 1e300;
+  const dp = Array.from({ length: r + 1 }, () => new Array(n + 1).fill(INF)), cut = Array.from({ length: r + 1 }, () => new Array(n + 1).fill(0));
+  dp[0][0] = 0;
+  for (let k = 1; k <= r; k++) for (let i = k; i <= n; i++) for (let j = k - 1; j < i; j++) {
+    const d = pre[i] - pre[j] - T, c = dp[k - 1][j] + d * d;
+    if (c < dp[k][i]) { dp[k][i] = c; cut[k][i] = j; }
+  }
+  const rows = []; let i = n;
+  for (let k = r; k >= 1; k--) { const j = cut[k][i]; rows.unshift(Array.from({ length: i - j }, (_, t) => j + t)); i = j; }
+  return rows;
+}
+// Rows of cells shaped like their photos, stretched to cover the whole page
+const packCache = new Map();
+function packCells(ars, W, H, m, g, forced) {
+  const n = ars.length; if (!n) return { cells: [], rows: 0 };
+  const key = [W, H, m, g, forced, ars.join(',')].join('|');
+  if (packCache.has(key)) return packCache.get(key);
+  const aw = W - 2 * m, ah = H - 2 * m;
+  const lo = forced ? clamp(forced, 1, n) : 1, hi = forced ? clamp(forced, 1, n) : Math.min(n, Math.ceil(Math.sqrt(n) * 2.5) + 1);
+  let best = null;
+  for (let r = lo; r <= hi; r++) {
+    const rows = partition(ars, r);
+    const hs = rows.map(row => Math.max(1, aw - (row.length - 1) * g) / row.reduce((a, i) => a + ars[i], 0));
+    const f = (ah - (r - 1) * g) / hs.reduce((a, b) => a + b, 0);
+    if (!(f > 0)) continue;
+    const score = Math.abs(Math.log(f));
+    if (!best || score < best.score) best = { score, rows, hs, f, r };
+  }
+  const cells = new Array(n);
+  if (!best) { for (let i = 0; i < n; i++) cells[i] = { x: m, y: m, w: Math.max(1, aw), h: Math.max(1, ah) }; return { cells, rows: 1 }; }
+  let y = m;
+  best.rows.forEach((row, ri) => {
+    const h = best.hs[ri] * best.f; let x = m;
+    row.forEach(i => { const w = ars[i] * best.hs[ri]; cells[i] = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; x += w + g; });
+    y += h + g;
+  });
+  const out = { cells, rows: best.r };
+  if (packCache.size > 200) packCache.clear();
+  packCache.set(key, out); return out;
+}
+function packedGrid() {
+  const [W, H] = dims();
+  return packCells(S.grid.map(e => photo(e.img).ar), W, H, mm2px(S.marginMm), mm2px(S.gapMm), S.rows);
+}
+function gridCells() { return S.gridStyle === 'even' ? evenCells() : packedGrid().cells; }
+const currentRows = () => packedGrid().rows;
+function evenCells() {
   const [W, H] = dims(), n = S.grid.length; if (!n) return [];
   const cols = clamp(S.cols || autoCols(n, W, H), 1, n), rows = Math.ceil(n / cols);
   const m = mm2px(S.marginMm), g = mm2px(S.gapMm);
@@ -646,14 +700,6 @@ function gridCells() {
 }
 function currentCols() { const [W, H] = dims(); return clamp(S.cols || autoCols(S.grid.length, W, H), 1, Math.max(1, S.grid.length)); }
 
-function slots(n, scaleUp) {
-  const [W, H] = dims(), cols = Math.max(1, Math.round(Math.sqrt(n * W / H))), rows = Math.ceil(n / cols);
-  const gap = Math.min(W, H) * .04, cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows;
-  return Array.from({ length: n }, (_, i) => {
-    const r = Math.floor(i / cols), inRow = r === rows - 1 ? n - r * cols : cols, off = (cols - inRow) * (cw + gap) / 2;
-    return { x: gap + off + (i % cols) * (cw + gap) + cw / 2, y: gap + r * (ch + gap) + ch / 2, w: cw * scaleUp, h: ch * scaleUp };
-  });
-}
 function fitContent(p, w, h) { const b = 2 * mm2px(S.borderMm); let cw = Math.max(10, w - b), ch = cw / p.ar; if (ch > h - b) { ch = Math.max(10, h - b); cw = ch * p.ar; } return [cw, ch]; }
 function newFree(p) {
   const [W, H] = dims(), s = Math.min(W, H) * .4, [cw, ch] = fitContent(p, s, s);
@@ -661,15 +707,15 @@ function newFree(p) {
 }
 function layoutFree(messy, R = Math.random) {
   const old = new Map(S.free.map(f => [f.img, f]));
-  const sl = slots(S.photos.length, messy ? 1.08 : 1), [W, H] = dims(), b = mm2px(S.borderMm);
-  if (messy) sl.sort(() => R() - .5);
-  S.free = S.photos.map((p, i) => {
-    const s = sl[i], [cw, ch] = fitContent(p, s.w, s.h), o = old.get(p.id);
-    const rot = messy ? (R() - .5) * .2 : 0, ow = cw + 2 * b, oh = ch + 2 * b;
-    const hw = (Math.abs(Math.cos(rot)) * ow + Math.abs(Math.sin(rot)) * oh) / 2, hh = (Math.abs(Math.sin(rot)) * ow + Math.abs(Math.cos(rot)) * oh) / 2;
-    const x = s.x + (messy ? (R() - .5) * s.w * .15 : 0), y = s.y + (messy ? (R() - .5) * s.h * .15 : 0);
-    return { img: p.id, cw, ch, rot, x: hw * 2 < W ? clamp(x, hw, W - hw) : W / 2, y: hh * 2 < H ? clamp(y, hh, H - hh) : H / 2,
-      zoom: o ? o.zoom : 1, ox: o ? o.ox : 0, oy: o ? o.oy : 0 };
+  const [W, H] = dims(), short = Math.min(W, H);
+  const order = S.photos.slice(); if (messy) order.sort(() => R() - .5);
+  const gap = messy ? 0 : short * .025;
+  const { cells } = packCells(order.map(p => p.ar), W, H, gap, gap, null);
+  S.free = order.map((p, i) => {
+    const c = cells[i], sc = messy ? 1.14 : 1, [cw, ch] = fitContent(p, c.w * sc, c.h * sc), o = old.get(p.id);
+    return { img: p.id, cw, ch, rot: messy ? (R() - .5) * .2 : 0,
+      x: c.x + c.w / 2 + (messy ? (R() - .5) * c.w * .08 : 0), y: c.y + c.h / 2 + (messy ? (R() - .5) * c.h * .08 : 0),
+      zoom: o ? o.zoom : 1, auto: o ? !!o.auto : false, ox: o ? o.ox : 0, oy: o ? o.oy : 0 };
   });
   S.freeReady = true;
 }
@@ -677,13 +723,14 @@ function layoutFree(messy, R = Math.random) {
 // ================= DRAWING =================
 // Geometry of a photo inside its content box (local coords, centered at 0,0)
 function photoGeom(p, it, cw, ch) {
-  const base = Math.min(cw / p.iw, ch / p.ih), s = base * it.zoom, dw = p.iw * s, dh = p.ih * s;
+  const base = Math.min(cw / p.iw, ch / p.ih), s = base * effZoom(p, it, cw, ch), dw = p.iw * s, dh = p.ih * s;
   const mx = Math.max(0, (dw - cw) / 2), my = Math.max(0, (dh - ch) / 2);
   const icx = it.ox * mx, icy = it.oy * my;
   const x0 = Math.max(-cw / 2, icx - dw / 2), x1 = Math.min(cw / 2, icx + dw / 2);
   const y0 = Math.max(-ch / 2, icy - dh / 2), y1 = Math.min(ch / 2, icy + dh / 2);
   return { dw, dh, mx, my, icx, icy, vis: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
 }
+const effZoom = (p, it, cw, ch) => it.auto ? fillZoom(p, cw, ch) : it.zoom;
 function fillZoom(p, cw, ch) { return Math.max(cw / p.iw, ch / p.ih) / Math.min(cw / p.iw, ch / p.ih); }
 function drawPhoto(g, p, it, cx, cy, rot, cw, ch, px) {
   const q = photoGeom(p, it, cw, ch), b = mm2px(S.borderMm), V = q.vis;
@@ -822,7 +869,7 @@ cv.addEventListener('pointerdown', e => {
   const touch = e.pointerType !== 'mouse';
   if (ptrs.size === 2 && act && act.id != null) {
     const [a, b] = [...ptrs.values()], en = selEntry();
-    act = { mode: 'pinch', id: act.id, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: en.it.zoom, rot: en.it.rot || 0, cw: en.it.cw, ch: en.it.ch, changed: true };
+    act = { mode: 'pinch', id: act.id, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: effZoom(photo(S.sel), en.it, en.cw, en.ch), rot: en.it.rot || 0, cw: en.it.cw, ch: en.it.ch, changed: true };
     return;
   }
   if (ptrs.size > 1) return;
@@ -858,7 +905,7 @@ cv.addEventListener('pointermove', e => {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()], s = Math.hypot(a.x - b.x, a.y - b.y) / act.d, en = selEntry();
     if (S.mode === 'collage' && S.dragWhat === 'frame') { en.it.cw = act.cw * s; en.it.ch = act.ch * s; en.it.rot = act.rot + Math.atan2(b.y - a.y, b.x - a.x) - act.ang; }
-    else en.it.zoom = clamp(act.zoom * s, .5, 4);
+    else { en.it.zoom = clamp(act.zoom * s, .5, 4); en.it.auto = false; }
   } else if (act.mode === 'pan') {
     panBy(p.x - act.last.x, p.y - act.last.y); act.last = p;
   } else if (act.mode === 'move') {
@@ -896,7 +943,7 @@ cv.addEventListener('wheel', e => {
   const id = hit(pt(e)); if (id == null) return;
   e.preventDefault();
   if (S.sel !== id) { S.sel = id; refreshSel(); }
-  const en = selEntry(); en.it.zoom = clamp(en.it.zoom * Math.exp(-e.deltaY * .0015), .5, 4);
+  const en = selEntry(); en.it.zoom = clamp(effZoom(photo(S.sel), en.it, en.cw, en.ch) * Math.exp(-e.deltaY * .0015), .5, 4); en.it.auto = false;
   draw(); refreshSelValues(); clearTimeout(wheelT); wheelT = setTimeout(commit, 350);
 }, { passive: false });
 document.addEventListener('keydown', e => {
@@ -962,10 +1009,10 @@ function refreshSel() {
 }
 function refreshSelValues() {
   const e = selEntry(); if (!e) return;
-  const z = Math.round(e.it.zoom * 100);
-  if (document.activeElement !== $('zoom')) $('zoom').value = z;
+  const ez = effZoom(photo(S.sel), e.it, e.cw, e.ch), z = Math.round(ez * 100);
+  if (document.activeElement !== $('zoom')) $('zoom').value = clamp(z, 50, 400);
   const fz = fillZoom(photo(S.sel), e.cw, e.ch);
-  $('zoomV').textContent = Math.abs(e.it.zoom - 1) < .005 ? '100% · fit' : Math.abs(e.it.zoom - fz) < .005 ? `${z}% · fill` : z + '%';
+  $('zoomV').textContent = Math.abs(ez - fz) < .005 ? `${z}% · fill` : Math.abs(ez - 1) < .005 ? '100% · fit' : z + '%';
   if (S.mode === 'collage') {
     const d = Math.round(e.it.rot / DEG);
     if (document.activeElement !== $('rot')) $('rot').value = clamp(d, -45, 45);
@@ -974,16 +1021,20 @@ function refreshSelValues() {
 }
 function buildStep4() {
   $('gridCtl').hidden = S.mode !== 'grid'; $('freeCtl').hidden = S.mode !== 'collage';
-  $('colsV').textContent = currentCols() + (S.cols ? '' : ' · auto');
-  $('colAuto').classList.toggle('on', !S.cols);
+  const packed = S.gridStyle === 'packed';
+  [...$('gridStyle').children].forEach(b => { b.className = b.dataset.g === S.gridStyle ? 'on' : ''; });
+  $('gridStyleHint').textContent = packed ? 'Cells take the shape of each photo so the whole page is covered.' : 'Every cell is the same size. Photos are fitted or cropped to their cell.';
+  $('countLabel').textContent = packed ? 'Rows' : 'Columns';
+  $('colsV').textContent = (packed ? currentRows() : currentCols()) + ((packed ? S.rows : S.cols) ? '' : ' · auto');
+  $('colAuto').classList.toggle('on', !(packed ? S.rows : S.cols));
   const [W, H] = dims();
   $('exportDims').textContent = `${W} × ${H} px · ${S.ppi} ppi · ${fmtLen(S.wIn)} × ${fmtLen(S.hIn)}`;
   refreshSel(); updUndo();
 }
-$('zoom').oninput = () => { const e = selEntry(); if (!e) return; e.it.zoom = +$('zoom').value / 100; draw(); refreshSelValues(); };
+$('zoom').oninput = () => { const e = selEntry(); if (!e) return; e.it.zoom = +$('zoom').value / 100; e.it.auto = false; draw(); refreshSelValues(); };
 $('zoom').onchange = commit;
-$('zFit').onclick = () => { const e = selEntry(); if (e) { e.it.zoom = 1; e.it.ox = e.it.oy = 0; commit(); draw(); refreshSelValues(); } };
-$('zFill').onclick = () => { const e = selEntry(); if (e) { e.it.zoom = fillZoom(photo(S.sel), e.cw, e.ch); e.it.ox = e.it.oy = 0; commit(); draw(); refreshSelValues(); } };
+$('zFit').onclick = () => { const e = selEntry(); if (e) { e.it.zoom = 1; e.it.auto = false; e.it.ox = e.it.oy = 0; commit(); draw(); refreshSelValues(); } };
+$('zFill').onclick = () => { const e = selEntry(); if (e) { e.it.auto = true; e.it.ox = e.it.oy = 0; commit(); draw(); refreshSelValues(); } };
 $('zCenter').onclick = () => { const e = selEntry(); if (e) { e.it.ox = e.it.oy = 0; commit(); draw(); } };
 $('rot').oninput = () => { const e = selEntry(); if (e && S.mode === 'collage') { e.it.rot = +$('rot').value * DEG; draw(); refreshSelValues(); } };
 $('rot').onchange = commit;
@@ -996,13 +1047,18 @@ $('removeBtn').onclick = () => {
   removePhoto(S.sel); commit(); buildStep2(); buildStep4(); draw();
   toast('Photo removed. Undo brings it back.');
 };
-$('colMinus').onclick = () => { S.cols = Math.max(1, currentCols() - 1); commit(); buildStep4(); draw(); };
-$('colPlus').onclick = () => { S.cols = Math.min(S.grid.length, currentCols() + 1); commit(); buildStep4(); draw(); };
-$('colAuto').onclick = () => { S.cols = null; commit(); buildStep4(); draw(); };
-$('fitAll').onclick = () => { S.grid.forEach(it => { it.zoom = 1; it.ox = it.oy = 0; }); commit(); draw(); refreshSelValues(); };
+function stepCount(d) {
+  if (S.gridStyle === 'packed') S.rows = clamp(currentRows() + d, 1, S.grid.length);
+  else S.cols = clamp(currentCols() + d, 1, S.grid.length);
+  commit(); buildStep4(); draw();
+}
+$('colMinus').onclick = () => stepCount(-1);
+$('colPlus').onclick = () => stepCount(1);
+$('colAuto').onclick = () => { if (S.gridStyle === 'packed') S.rows = null; else S.cols = null; commit(); buildStep4(); draw(); };
+$('gridStyle').onclick = e => { const g = e.target.dataset.g; if (g && g !== S.gridStyle) { S.gridStyle = g; commit(); buildStep4(); draw(); } };
+$('fitAll').onclick = () => { S.grid.forEach(it => { it.zoom = 1; it.auto = false; it.ox = it.oy = 0; }); commit(); draw(); refreshSelValues(); };
 $('fillAll').onclick = () => {
-  const cells = gridCells(), b = mm2px(S.borderMm);
-  S.grid.forEach((it, i) => { const c = cells[i]; it.zoom = fillZoom(photo(it.img), c.w - 2 * b, c.h - 2 * b); it.ox = it.oy = 0; });
+  S.grid.forEach(it => { it.auto = true; it.ox = it.oy = 0; });
   commit(); draw(); refreshSelValues();
 };
 $('scatterBtn').onclick = () => { layoutFree(true); commit(); draw(); refreshSelValues(); };
@@ -1013,12 +1069,12 @@ $('toSize').onclick = () => go(1);
 // ---------- undo (step 4) ----------
 let hist = [], hpos = -1;
 const keep = new Map(); // photos removed during step 4 so undo can restore them
-const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, ids: S.photos.map(p => p.id) });
+const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, gridStyle: S.gridStyle, ids: S.photos.map(p => p.id) });
 function commit() { const s = snap(); if (hist[hpos] === s) return; hist = hist.slice(0, hpos + 1); hist.push(s); if (hist.length > 100) hist.shift(); hpos = hist.length - 1; S.photos.forEach(p => keep.set(p.id, p)); updUndo(); }
 function restore(s) {
   const o = JSON.parse(s);
   S.photos = o.ids.map(id => keep.get(id)).filter(Boolean);
-  S.grid = o.grid; S.free = o.free; S.cols = o.cols;
+  S.grid = o.grid; S.free = o.free; S.cols = o.cols; S.rows = o.rows; S.gridStyle = o.gridStyle;
   if (!S.photos.some(p => p.id === S.sel)) S.sel = null;
   buildStep2(); buildStep4(); draw();
 }
