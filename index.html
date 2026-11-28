@@ -431,7 +431,7 @@ const S = {
   step: 1, reached: 1,
   unit: 'in', wIn: 8, hIn: 10, preset: '8x10', ppi: 300,
   photos: [], mode: 'grid',
-  borderMm: 3, borderColor: '#FFFFFF', shadow: 25, gapMm: 4, marginMm: 6, bg: '#F3EFE6',
+  borderMm: 3, borderColor: '#FFFFFF', shadow: 25, gapMm: 4, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
 };
@@ -712,9 +712,17 @@ function layoutFree(messy, R = Math.random) {
   const gap = messy ? 0 : short * .025;
   const { cells } = packCells(order.map(p => p.ar), W, H, gap, gap, null);
   S.free = order.map((p, i) => {
-    const c = cells[i], sc = messy ? 1.14 : 1, [cw, ch] = fitContent(p, c.w * sc, c.h * sc), o = old.get(p.id);
-    return { img: p.id, cw, ch, rot: messy ? (R() - .5) * .2 : 0,
-      x: c.x + c.w / 2 + (messy ? (R() - .5) * c.w * .08 : 0), y: c.y + c.h / 2 + (messy ? (R() - .5) * c.h * .08 : 0),
+    const c = cells[i], o = old.get(p.id);
+    if (!messy) {
+      const [cw, ch] = fitContent(p, c.w, c.h);
+      return { img: p.id, cw, ch, rot: 0, x: c.x + c.w / 2, y: c.y + c.h / 2, zoom: o ? o.zoom : 1, auto: o ? !!o.auto : false, ox: o ? o.ox : 0, oy: o ? o.oy : 0 };
+    }
+    // Tilted and nudged, but sized so the photo still covers its whole cell; the cells tile the page, so the page is fully covered
+    const rot = (R() - .5) * .16, jx = (R() - .5) * c.w * .06, jy = (R() - .5) * c.h * .06;
+    const w = c.w + 2 * Math.abs(jx), h = c.h + 2 * Math.abs(jy), C = Math.abs(Math.cos(rot)), Sn = Math.abs(Math.sin(rot));
+    const ch = Math.max((w * C + h * Sn) / p.ar, w * Sn + h * C) * 1.01, cw = ch * p.ar;
+    return { img: p.id, cw, ch, rot,
+      x: c.x + c.w / 2 + jx, y: c.y + c.h / 2 + jy,
       zoom: o ? o.zoom : 1, auto: o ? !!o.auto : false, ox: o ? o.ox : 0, oy: o ? o.oy : 0 };
   });
   S.freeReady = true;
