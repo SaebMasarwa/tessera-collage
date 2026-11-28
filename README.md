@@ -1,28 +1,23 @@
 # Tessera
 
-A free, open-canvas photo collage maker that runs entirely in your browser. Your photos are never uploaded anywhere.
+A step-by-step photo collage maker for print that runs entirely in your browser. Your photos are never uploaded anywhere.
 
 **Live:** https://saebmasarwa.github.io/tessera-collage/
 
-## Features
+## How it works
 
-- Place photos, text and washi tape anywhere on the canvas
-- Move, resize and rotate items (pinch and rotate with two fingers on touch screens)
-- Photo frames: none, border or polaroid with a handwritten caption, plus shadows and rounded corners
-- Layer order, duplicate, straighten, delete, and undo/redo
-- Scatter photos into a loose pile, or tidy them into a grid
-- Canvas shapes: 1:1, 4:5, 9:16, 3:2, 16:9, 2:3
-- Background colours with plain, dots, grid or paper textures
-- Export as PNG or JPG at 1080, 2048 or 4096 px
+1. **Size** – pick a print size (4×6, 5×7, 8×10, Letter, 11×14, 12×12, A5, A4, A3, 10×15 cm, 13×18 cm, 20×30 cm) or enter a custom size in inches or centimetres. Choose portrait or landscape and a resolution (72, 150 or 300 ppi, or a custom value). The exact pixel size is shown.
+2. **Photos** – add photos by choosing, dropping or pasting them, then choose **Grid** (even rows and columns) or **Collage** (freely placed, tilted and overlapping).
+3. **Border and shadow** – set the photo border width (in mm or inches, with the pixel size shown) and colour, the shadow strength, the background, and for grids the spacing and outer margin.
+4. **Arrange and export** – every photo starts fitted, so the whole picture is visible. Each photo has its own zoom (50–400%), Fit and Fill buttons, and drag-to-reposition. Grids let you change the column count and swap photos. Collages let you move, resize, rotate and layer each photo. Export as JPG or PNG at full print resolution, with the ppi written into the file so print software picks up the right size.
 
-## Keyboard shortcuts
+## Keyboard shortcuts (step 4)
 
 | Keys | Action |
 | --- | --- |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Delete | Remove selected item |
-| Ctrl+D | Duplicate |
-| Arrow keys (Shift for bigger steps) | Nudge |
+| Delete | Remove selected photo |
+| Esc | Deselect |
 | Shift while rotating | Snap to 15° |
 
 ## Running locally
