@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Tessera: a step-by-step photo collage maker for print. Pick a size and resolution, add photos, style borders and shadows, and export. Runs entirely in your browser.">
 <title>Tessera Collage</title>
+<script>
+  // one official address: send the old GitHub Pages copy and plain http visitors to https://collage.photopassport.co
+  (function () {
+    var h = location.hostname;
+    if (/\.github\.io$/.test(h)) location.replace('https://collage.photopassport.co/');
+    else if (location.protocol === 'http:' && h !== 'localhost' && h !== '127.0.0.1') location.replace('https:' + location.href.slice(5));
+  })();
+</script>
+<link rel="canonical" href="https://collage.photopassport.co/">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='17' height='20' rx='2' fill='%233046E8' opacity='.55' transform='rotate(-10 11 19)'/%3E%3Crect x='12' y='3' width='17' height='20' rx='2' fill='%233046E8' transform='rotate(8 20 13)'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Great+Vibes&family=Pinyon+Script&family=Alex+Brush&family=Parisienne&family=Allura&family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@600&display=swap">
@@ -543,6 +553,8 @@ function onDimsChanged(W0, H0) {
   const [W1, H1] = dims(), kx = W1 / W0, ky = H1 / H0, k = Math.min(kx, ky);
   S.free.forEach(it => { it.x *= kx; it.y *= ky; it.cw *= k; it.ch *= k; });
   S.stickers.forEach(st => { st.x *= kx; st.y *= ky; st.h *= k; });
+  // a new page shape needs a fresh collage layout so the photos still cover it (re-laid out on entering step 3/4)
+  if (Math.abs(kx - ky) > 1e-3 * Math.max(kx, ky)) S.freeReady = false;
 }
 $('unitToggle').onclick = e => { const u = e.target.dataset.unit; if (u) { S.unit = u; buildStep1(); } };
 $('orient').onclick = e => {

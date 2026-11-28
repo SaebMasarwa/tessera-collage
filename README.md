@@ -2,7 +2,7 @@
 
 A step-by-step photo collage maker for print that runs entirely in your browser. Your photos are never uploaded anywhere.
 
-**Live:** https://saebmasarwa.github.io/tessera-collage/
+**Live:** https://collage.photopassport.co (hosted on Cloudflare Pages; deploys automatically on every push to `main`)
 
 ## How it works
 
