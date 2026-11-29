@@ -11,6 +11,12 @@ A step-by-step photo collage maker for print that runs entirely in your browser.
 3. **Border and shadow** – set the photo border width (in inches or centimetres, matching the units you chose) and colour, the shadow strength, the background, and for grids the spacing and outer margin.
 4. **Arrange and export** – photos are spread over the whole page. Each photo has its own zoom (50–400%), Fit and Fill buttons, and drag-to-reposition. Grids default to **Fill the page**, where cells take each photo's shape so the page is covered edge to edge, or you can switch to **Even cells**. Change the row or column count and swap photos. Collages spread the photos over the whole page, slightly overlapping, and let you move, resize, rotate and layer each one. Add calligraphy stickers in **English, Arabic or Hebrew**: 22 English (Best Dad in the World, Happy Birthday, Just Married…), 23 Arabic (أفضل أب، عيد ميلاد سعيد، عيد مبارك، رمضان كريم…) and 22 Hebrew (אבא הכי טוב, יום הולדת שמח, מזל טוב, שנה טובה…). Choose from 12 English script fonts, 7 Arabic calligraphy styles (Ruqʿah, Naskh, Nastaʿlīq, Kufi and more) and 6 Hebrew faces (Gveret Levin handwriting, Playpen, Playpen bold, Fredoka, Rubik Bubbles, Rubik Wet Paint), in 19 colors (gold, rose gold, silver, copper, rainbow and solids) or any custom color, with an optional white sticker edge. Write your own words in any of the three languages, or upload your own transparent PNG sticker. Export as JPG or PNG at full print resolution, with the ppi written into the file so print software picks up the right size.
 
+## Saving your work
+
+- **Auto-save:** your collage (settings, photos, stickers) is saved automatically in this browser on this device. When you come back, Tessera asks whether to continue where you left off. Nothing is uploaded.
+- **Save project / Open:** download the whole collage as one `.tessera` file (photos included) to keep it, move it to another device, or send it to someone to finish. Open it again with **Open**.
+- **New:** clears the current collage and starts fresh.
+
 ## Keyboard shortcuts (step 4)
 
 | Keys | Action |

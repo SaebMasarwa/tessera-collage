@@ -170,6 +170,20 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .stk-custom input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 8px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.proj { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.save-state { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2E9E6B; }
+.save-state.busy::before { background: var(--muted); }
+.save-state.err { color: var(--warn); }
+.save-state.err::before { background: var(--warn); }
+.modal { position: fixed; inset: 0; background: rgba(10, 12, 16, .55); display: grid; place-items: center; z-index: 30;
+  padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.modal-card { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: 100%; max-width: 440px;
+  display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.modal-card p { margin: 0; color: var(--muted); }
+.modal-card .meta { font-family: var(--f-mono); font-size: 12.5px; color: var(--ink); background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.modal-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 4px; }
+@media (max-width: 860px) { .proj .btn { padding: 5px 9px; } .save-state span { display: none; } }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
 
 @media (max-width: 860px) {
@@ -199,6 +213,12 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       <li><button type="button" data-step="3"><b>3</b><span>Border &amp; shadow</span></button></li>
       <li><button type="button" data-step="4"><b>4</b><span>Arrange &amp; export</span></button></li>
     </ol>
+    <div class="proj">
+      <span class="save-state" id="saveState" hidden role="status"></span>
+      <button class="btn small" type="button" id="newBtn" title="Start a new collage">New</button>
+      <button class="btn small" type="button" id="openBtn" title="Open a .tessera project file">Open</button>
+      <button class="btn small" type="button" id="saveBtn" title="Download this collage as a .tessera project file to continue later or on another device">Save project</button>
+    </div>
   </header>
 
   <!-- STEP 1: size -->
@@ -264,6 +284,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
         <span class="hint">JPG, PNG, WebP or GIF</span>
         <button class="btn primary" type="button" id="choose">Choose photos</button>
         <button class="btn link" type="button" id="sampleBtn">or try it with sample photos</button>
+        <button class="btn link" type="button" id="openBtn2">or open a saved project (.tessera)</button>
       </div>
       <div class="countline" id="countline" hidden>
         <div class="label" id="photoCount"></div>
@@ -449,8 +470,17 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   </section>
 </div>
 <input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="projFile" accept=".tessera" hidden>
 <input type="file" id="stkFile" accept="image/png,image/webp,image/svg+xml,image/gif" hidden>
 <div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="modal-card">
+    <h2 id="mTitle"></h2>
+    <p id="mText"></p>
+    <div class="meta" id="mMeta" hidden></div>
+    <div class="modal-btns" id="mBtns"></div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -646,14 +676,14 @@ function addSamples() {
   const shapes = [[1800, 1200], [1200, 1800], [1500, 1500], [1800, 1200], [1200, 1800], [1800, 1200]];
   PALETTES.forEach((_, i) => {
     const [w, h] = shapes[i], c = scene(i, w, h);
-    S.photos.push({ id: nextPhoto++, src: c, url: c.toDataURL('image/jpeg', .8), ar: w / h, sample: true, iw: w, ih: h });
+    S.photos.push({ id: nextPhoto++, src: c, url: c.toDataURL('image/jpeg', .8), ar: w / h, sample: true, sampleIdx: i, iw: w, ih: h });
   });
   syncLists(); buildStep2();
 }
 function loadImage(file) {
   return new Promise(res => {
     const url = URL.createObjectURL(file), im = new Image();
-    im.onload = () => res({ id: nextPhoto++, src: im, url, ar: im.naturalWidth / im.naturalHeight, sample: false, iw: im.naturalWidth, ih: im.naturalHeight });
+    im.onload = () => res({ id: nextPhoto++, src: im, url, ar: im.naturalWidth / im.naturalHeight, sample: false, iw: im.naturalWidth, ih: im.naturalHeight, blob: file });
     im.onerror = () => { URL.revokeObjectURL(url); res(null); };
     im.src = url;
   });
@@ -1326,7 +1356,7 @@ $('stkUpload').onclick = () => { $('stkFile').value = ''; $('stkFile').click(); 
 $('stkFile').onchange = () => {
   const f = $('stkFile').files[0]; if (!f) return;
   const url = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { const id = 'u' + nextStk; stkImgs.set(id, { src: im, ar: im.naturalWidth / im.naturalHeight }); addSticker({ kind: 'img', imgId: id }); };
+  im.onload = () => { const id = 'u' + nextStk; stkImgs.set(id, { src: im, ar: im.naturalWidth / im.naturalHeight, blob: f }); addSticker({ kind: 'img', imgId: id }); };
   im.onerror = () => toast('That file could not be opened. Use a PNG with a transparent background.');
   im.src = url;
 };
@@ -1595,7 +1625,7 @@ $('toSize').onclick = () => go(1);
 let hist = [], hpos = -1;
 const keep = new Map(); // photos removed during step 4 so undo can restore them
 const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, gridStyle: S.gridStyle, stickers: S.stickers, ids: S.photos.map(p => p.id) });
-function commit() { const s = snap(); if (hist[hpos] === s) return; hist = hist.slice(0, hpos + 1); hist.push(s); if (hist.length > 100) hist.shift(); hpos = hist.length - 1; S.photos.forEach(p => keep.set(p.id, p)); updUndo(); }
+function commit() { const s = snap(); if (hist[hpos] === s) return; hist = hist.slice(0, hpos + 1); hist.push(s); if (hist.length > 100) hist.shift(); hpos = hist.length - 1; S.photos.forEach(p => keep.set(p.id, p)); updUndo(); scheduleSave(); }
 function restore(s) {
   const o = JSON.parse(s);
   S.photos = o.ids.map(id => keep.get(id)).filter(Boolean);
@@ -1689,7 +1719,212 @@ let tt;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3400); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
+// ================= SAVING =================
+// Auto-save to this browser (IndexedDB): settings as JSON, photos and PNG stickers as the original files.
+const DB = (() => {
+  let opening = null;
+  const open = () => opening || (opening = new Promise((res, rej) => {
+    const r = indexedDB.open('tessera', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('blobs'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = (store, mode, fn) => open().then(db => new Promise((res, rej) => {
+    const t = db.transaction(store, mode), r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r && 'result' in r ? r.result : undefined); t.onerror = t.onabort = () => rej(t.error);
+  }));
+  return {
+    get: (st, k) => run(st, 'readonly', o => o.get(k)),
+    put: (st, k, v) => run(st, 'readwrite', o => o.put(v, k)),
+    del: (st, k) => run(st, 'readwrite', o => o.delete(k)),
+    keys: st => run(st, 'readonly', o => o.getAllKeys()),
+    clear: () => Promise.all(['kv', 'blobs'].map(st => run(st, 'readwrite', o => o.clear()))),
+  };
+})();
+const SAVED_KEYS = ['step', 'reached', 'unit', 'wIn', 'hIn', 'preset', 'ppi', 'mode', 'borderMm', 'borderColor', 'shadow', 'gapMm', 'marginMm', 'bg',
+  'gridStyle', 'rows', 'cols', 'grid', 'free', 'freeReady', 'dragWhat', 'stickers', 'stkStyle', 'stkLang', 'stkFont'];
+function serialize() {
+  const st = {}; SAVED_KEYS.forEach(k => { st[k] = S[k]; });
+  const usedImgs = new Set(S.stickers.filter(x => x.kind === 'img').map(x => x.imgId));
+  return {
+    format: 'tessera', v: 1, S: st, nextPhoto, nextStk,
+    photos: S.photos.map(p => p.sample ? { id: p.id, ar: p.ar, iw: p.iw, ih: p.ih, sample: true, sampleIdx: p.sampleIdx }
+      : { id: p.id, ar: p.ar, iw: p.iw, ih: p.ih, blobKey: 'p' + p.id }),
+    stkImgs: [...stkImgs].filter(([id]) => usedImgs.has(id)).map(([id, im]) => ({ id, ar: im.ar, blobKey: 's' + id })),
+  };
+}
+const blobOf = key => key[0] === 'p' ? (S.photos.find(p => 'p' + p.id === key) || {}).blob : (stkImgs.get(key.slice(1)) || {}).blob;
+function blobImage(blob) {
+  return new Promise((res, rej) => { const url = URL.createObjectURL(blob), im = new Image(); im.onload = () => res({ im, url }); im.onerror = () => rej(new Error('image')); im.src = url; });
+}
+// Rebuild the whole collage from saved data; getBlob(key) returns the stored file
+async function applySaved(data, getBlob) {
+  const photos = [];
+  for (const sp of data.photos) {
+    if (sp.sample) { const c = scene(sp.sampleIdx, sp.iw, sp.ih); photos.push({ id: sp.id, src: c, url: c.toDataURL('image/jpeg', .8), ar: sp.ar, sample: true, sampleIdx: sp.sampleIdx, iw: sp.iw, ih: sp.ih }); continue; }
+    try { const blob = await getBlob(sp.blobKey); if (!blob) continue; const { im, url } = await blobImage(blob); photos.push({ id: sp.id, src: im, url, ar: sp.ar, sample: false, iw: sp.iw, ih: sp.ih, blob }); } catch { }
+  }
+  stkImgs.clear();
+  for (const si of data.stkImgs || []) {
+    try { const blob = await getBlob(si.blobKey); if (!blob) continue; const { im } = await blobImage(blob); stkImgs.set(si.id, { src: im, ar: si.ar, blob }); } catch { }
+  }
+  Object.assign(S, JSON.parse(JSON.stringify(data.S)));
+  S.photos = photos; S.sel = null; S.stk = null; swapMode = false; stkSynced = null;
+  S.stickers = (S.stickers || []).filter(x => x.kind !== 'img' || stkImgs.has(x.imgId));
+  nextPhoto = Math.max(data.nextPhoto || 1, ...photos.map(p => p.id + 1), 1);
+  nextStk = Math.max(data.nextStk || 1, ...S.stickers.map(x => x.id + 1), 1);
+  syncLists(); layCache.clear();
+  const langs = new Set(S.stickers.filter(x => x.kind === 'text').map(x => fontLang(x.def.font)).concat(S.stkLang));
+  Promise.all([...langs].map(ensureFonts)).then(() => { if (S.step === 4) buildStickerUI(); draw(); });
+  const missing = data.photos.length - photos.length;
+  go(S.step || 1);
+  return missing;
+}
+
+let saveTimer = null, lastSaved = '', holdSaving = true, storageOk = 'indexedDB' in window;
+const savedBlobs = new Set();
+function setSaveState(kind, text) {
+  const el = $('saveState'); el.hidden = false; el.className = 'save-state' + (kind === 'busy' ? ' busy' : kind === 'err' ? ' err' : '');
+  el.innerHTML = ''; const t = document.createElement('span'); t.textContent = text; el.appendChild(t);
+  el.title = kind === 'err' ? text : 'Your collage is saved in this browser on this device. Use Save project to keep a copy or continue elsewhere.';
+}
+function scheduleSave() {
+  if (holdSaving || !storageOk) return;
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
+}
+async function saveNow() {
+  if (holdSaving || !storageOk) return;
+  const data = serialize(), json = JSON.stringify(data);
+  if (json === lastSaved) return;
+  if (!S.photos.length && !S.stickers.length && !lastSaved) return; // nothing worth saving yet
+  setSaveState('busy', 'Saving…');
+  try {
+    const live = new Set(data.photos.map(p => p.blobKey).concat(data.stkImgs.map(x => x.blobKey)).filter(Boolean));
+    for (const key of live) if (!savedBlobs.has(key)) { const b = blobOf(key); if (b) { await DB.put('blobs', key, b); savedBlobs.add(key); } }
+    await DB.put('kv', 'current', json);
+    for (const key of await DB.keys('blobs')) if (!live.has(key)) { await DB.del('blobs', key); savedBlobs.delete(key); }
+    lastSaved = json; setSaveState('ok', 'Saved on this device');
+  } catch (e) {
+    setSaveState('err', e && e.name === 'QuotaExceededError' ? 'Not saved: this device is out of space. Use Save project.' : 'Not saved in this browser. Use Save project to keep your work.');
+  }
+}
+// Any edit through the controls schedules a save; canvas edits save through commit()
+['click', 'input', 'change'].forEach(t => document.addEventListener(t, () => scheduleSave(), true));
+setInterval(() => { if (!document.hidden) scheduleSave(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(saveTimer); saveNow(); } });
+window.addEventListener('beforeunload', e => {
+  // only warn when work can't be kept in this browser
+  if (S.photos.some(p => !p.sample) && (!storageOk || $('saveState').classList.contains('err'))) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// In-page dialog (browser confirm() is avoided on purpose)
+function ask(title, text, buttons, meta) {
+  return new Promise(resolve => {
+    $('mTitle').textContent = title; $('mText').textContent = text;
+    $('mMeta').hidden = !meta; $('mMeta').textContent = meta || '';
+    const box = $('mBtns'); box.textContent = '';
+    buttons.forEach(b => {
+      const el = document.createElement('button'); el.type = 'button'; el.className = 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '');
+      el.textContent = b.label; el.onclick = () => { $('modal').hidden = true; resolve(b.value); }; box.appendChild(el);
+    });
+    $('modal').hidden = false; (box.querySelector('.primary') || box.lastChild).focus();
+  });
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  return new Date(t).toLocaleDateString();
+}
+function summary(d) {
+  const f = d.S.unit === 'in' ? 1 : 2.54, u = d.S.unit, n = d.photos.length, k = (d.S.stickers || []).length;
+  return `${n} photo${n === 1 ? '' : 's'}${k ? ` · ${k} sticker${k === 1 ? '' : 's'}` : ''} · ${+(d.S.wIn * f).toFixed(1)} × ${+(d.S.hIn * f).toFixed(1)} ${u} · ${d.S.mode === 'grid' ? 'Grid' : 'Collage'}`;
+}
+async function startUp() {
+  if (!storageOk) { holdSaving = false; return; }
+  let json = null, meta = null;
+  try { json = await DB.get('kv', 'current'); meta = await DB.get('kv', 'savedAt'); } catch { storageOk = false; holdSaving = false; return; }
+  if (!json) { holdSaving = false; return; }
+  const data = JSON.parse(json);
+  if (!data.photos.length && !(data.S.stickers || []).length) { holdSaving = false; return; }
+  const choice = await ask('Continue your collage?', 'You have a collage in progress on this device.',
+    [{ label: 'Start new', value: 'new', danger: true }, { label: 'Continue', value: 'go', primary: true }],
+    summary(data) + (meta ? ' · saved ' + ago(meta) : ''));
+  if (choice === 'go') {
+    const missing = await applySaved(data, key => DB.get('blobs', key));
+    (await DB.keys('blobs')).forEach(k => savedBlobs.add(k));
+    lastSaved = JSON.stringify(serialize());
+    holdSaving = false; setSaveState('ok', 'Saved on this device');
+    if (missing) toast(`${missing} photo${missing > 1 ? 's' : ''} could not be restored.`);
+  } else {
+    await DB.clear().catch(() => {}); holdSaving = false;
+  }
+}
+// remember when the collage was last saved, for the "Continue" prompt
+const _put = DB.put;
+DB.put = (st, k, v) => _put(st, k, v).then(r => (st === 'kv' && k === 'current' ? _put('kv', 'savedAt', Date.now()) : r));
+
+// ---------- project file (.tessera) ----------
+// Layout: "TESSERA1" · 4-byte header length · JSON header · the original photo/sticker files back to back
+async function buildProject() {
+  const data = serialize(), enc = new TextEncoder(), index = [], parts = [];
+  let off = 0;
+  for (const key of data.photos.map(p => p.blobKey).concat(data.stkImgs.map(x => x.blobKey)).filter(Boolean)) {
+    const b = blobOf(key); if (!b) continue;
+    index.push({ key, type: b.type || 'application/octet-stream', off, len: b.size }); parts.push(b); off += b.size;
+  }
+  const head = enc.encode(JSON.stringify({ format: 'tessera', v: 1, savedAt: Date.now(), data, files: index }));
+  const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length);
+  return new Blob([enc.encode('TESSERA1'), len, head, ...parts], { type: 'application/octet-stream' });
+}
+async function readProject(file) {
+  const u8 = new Uint8Array(await file.arrayBuffer());
+  if (new TextDecoder().decode(u8.subarray(0, 8)) !== 'TESSERA1') throw new Error('format');
+  const len = new DataView(u8.buffer, u8.byteOffset).getUint32(8), base = 12 + len;
+  const head = JSON.parse(new TextDecoder().decode(u8.subarray(12, base)));
+  if (head.format !== 'tessera' || !head.data) throw new Error('format');
+  const files = new Map(head.files.map(f => [f.key, f]));
+  const getBlob = async key => { const f = files.get(key); return f ? new Blob([u8.subarray(base + f.off, base + f.off + f.len)], { type: f.type }) : null; };
+  return { data: head.data, getBlob };
+}
+$('saveBtn').onclick = async () => {
+  if (!S.photos.length && !S.stickers.length) { toast('Add some photos first, then save the project.'); return; }
+  try {
+    const blob = await buildProject(), d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = `tessera-collage-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.tessera`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Saved ${name} (${(blob.size / 1048576).toFixed(1)} MB). Open it any time with Open.`);
+  } catch { toast('The project file could not be created.'); }
+};
+const pickProject = () => { $('projFile').value = ''; $('projFile').click(); };
+$('openBtn').onclick = pickProject; $('openBtn2').onclick = pickProject;
+$('projFile').onchange = async () => {
+  const f = $('projFile').files[0]; if (!f) return;
+  let proj;
+  try { proj = await readProject(f); } catch { toast('That file is not a Tessera project. Choose a .tessera file saved from Tessera.'); return; }
+  if (S.photos.length || S.stickers.length) {
+    const ok = await ask('Open this project?', 'The collage you are working on now will be replaced.',
+      [{ label: 'Cancel', value: false }, { label: 'Open project', value: true, primary: true }], summary(proj.data));
+    if (!ok) return;
+  }
+  holdSaving = true;
+  const missing = await applySaved(proj.data, proj.getBlob);
+  holdSaving = false; lastSaved = ''; scheduleSave();
+  toast(missing ? `Project opened, but ${missing} photo${missing > 1 ? 's' : ''} could not be read.` : 'Project opened.');
+};
+$('newBtn').onclick = async () => {
+  if (S.photos.length || S.stickers.length) {
+    const ok = await ask('Start a new collage?', 'This clears the current collage from this device. To keep it, use Save project first.',
+      [{ label: 'Cancel', value: false }, { label: 'Start new', value: true, danger: true }]);
+    if (!ok) return;
+  }
+  holdSaving = true; clearTimeout(saveTimer);
+  try { await DB.clear(); } catch { }
+  location.reload();
+};
+
 go(1);
+startUp();
 ensureFonts('en').then(() => { if (S.step === 4) buildStickerUI(); draw(); });
 })();
 </script>
