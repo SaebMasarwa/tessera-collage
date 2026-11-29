@@ -171,7 +171,9 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
 .proj { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.save-state { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.save-state { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; border: none; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.save-state:hover { color: var(--ink); background: var(--bg); }
+.save-state .q { font-size: 11px; opacity: .7; }
 .save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2E9E6B; }
 .save-state.busy::before { background: var(--muted); }
 .save-state.err { color: var(--warn); }
@@ -181,9 +183,10 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .modal-card { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: 100%; max-width: 440px;
   display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .modal-card p { margin: 0; color: var(--muted); }
+.modal-card ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ink); font-size: 13.5px; }
 .modal-card .meta { font-family: var(--f-mono); font-size: 12.5px; color: var(--ink); background: var(--bg); border-radius: 8px; padding: 10px 12px; }
 .modal-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 4px; }
-@media (max-width: 860px) { .proj .btn { padding: 5px 9px; } .save-state span { display: none; } }
+@media (max-width: 860px) { .proj .btn { padding: 5px 9px; } .save-state .t { display: none; } .save-state .q { font-size: 14px; opacity: 1; } }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
 
 @media (max-width: 860px) {
@@ -214,7 +217,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       <li><button type="button" data-step="4"><b>4</b><span>Arrange &amp; export</span></button></li>
     </ol>
     <div class="proj">
-      <span class="save-state" id="saveState" hidden role="status"></span>
+      <button type="button" class="save-state" id="saveState" hidden aria-live="polite"></button>
       <button class="btn small" type="button" id="newBtn" title="Start a new collage">New</button>
       <button class="btn small" type="button" id="openBtn" title="Open a .tessera project file">Open</button>
       <button class="btn small" type="button" id="saveBtn" title="Download this collage as a .tessera project file to continue later or on another device">Save project</button>
@@ -448,6 +451,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       </div>
 
       <div class="field">
+        <div class="hint" id="saveHint">Your collage is saved in this browser only. <button class="btn link" type="button" id="saveInfoLink" style="padding:0">How saving works</button></div>
         <div class="label">Export</div>
         <select id="fmt" aria-label="File format">
           <option value="jpg">JPG · best for printing photos</option>
@@ -477,6 +481,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   <div class="modal-card">
     <h2 id="mTitle"></h2>
     <p id="mText"></p>
+    <ul id="mList" hidden></ul>
     <div class="meta" id="mMeta" hidden></div>
     <div class="modal-btns" id="mBtns"></div>
   </div>
@@ -1784,7 +1789,8 @@ let saveTimer = null, lastSaved = '', holdSaving = true, storageOk = 'indexedDB'
 const savedBlobs = new Set();
 function setSaveState(kind, text) {
   const el = $('saveState'); el.hidden = false; el.className = 'save-state' + (kind === 'busy' ? ' busy' : kind === 'err' ? ' err' : '');
-  el.innerHTML = ''; const t = document.createElement('span'); t.textContent = text; el.appendChild(t);
+  el.innerHTML = ''; const t = document.createElement('span'); t.className = 't'; t.textContent = text; el.appendChild(t); el.setAttribute('aria-label', text + '. How saving works');
+  const q = document.createElement('span'); q.className = 'q'; q.textContent = 'ⓘ'; q.setAttribute('aria-hidden', 'true'); el.appendChild(q);
   el.title = kind === 'err' ? text : 'Your collage is saved in this browser on this device. Use Save project to keep a copy or continue elsewhere.';
 }
 function scheduleSave() {
@@ -1803,6 +1809,8 @@ async function saveNow() {
     await DB.put('kv', 'current', json);
     for (const key of await DB.keys('blobs')) if (!live.has(key)) { await DB.del('blobs', key); savedBlobs.delete(key); }
     lastSaved = json; setSaveState('ok', 'Saved on this device');
+    let seen = false; try { seen = localStorage.getItem('tessera.saveTip') === '1'; localStorage.setItem('tessera.saveTip', '1'); } catch { }
+    if (!seen) toast('Your collage is saved in this browser. Tap "Saved on this device" to see the limits.');
   } catch (e) {
     setSaveState('err', e && e.name === 'QuotaExceededError' ? 'Not saved: this device is out of space. Use Save project.' : 'Not saved in this browser. Use Save project to keep your work.');
   }
@@ -1817,10 +1825,12 @@ window.addEventListener('beforeunload', e => {
 });
 
 // In-page dialog (browser confirm() is avoided on purpose)
-function ask(title, text, buttons, meta) {
+function ask(title, text, buttons, meta, items) {
   return new Promise(resolve => {
     $('mTitle').textContent = title; $('mText').textContent = text;
     $('mMeta').hidden = !meta; $('mMeta').textContent = meta || '';
+    const ul = $('mList'); ul.textContent = ''; ul.hidden = !items;
+    (items || []).forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
     const box = $('mBtns'); box.textContent = '';
     buttons.forEach(b => {
       const el = document.createElement('button'); el.type = 'button'; el.className = 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '');
@@ -1829,6 +1839,20 @@ function ask(title, text, buttons, meta) {
     $('modal').hidden = false; (box.querySelector('.primary') || box.lastChild).focus();
   });
 }
+function showSaveInfo() {
+  return ask('How saving works', 'Tessera saves your collage automatically in this browser, on this device. Nothing is uploaded.', [
+    { label: 'Close', value: 'close' },
+    { label: 'Save project file', value: 'save', primary: true },
+  ], null, [
+    'Only this browser on this device has it. Another browser, phone or computer won’t see it.',
+    'Clearing your browsing data, or working in a private / incognito window, removes it.',
+    'Safari may delete it if you don’t visit Tessera for about 7 days.',
+    'Only one collage is kept at a time. New and Open replace it.',
+    'To keep a collage for longer or continue on another device, use Save project and keep the .tessera file.',
+  ]).then(v => { if (v === 'save') $('saveBtn').click(); });
+}
+$('saveState').onclick = showSaveInfo;
+$('saveInfoLink').onclick = showSaveInfo;
 function ago(t) {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';

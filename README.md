@@ -13,7 +13,7 @@ A step-by-step photo collage maker for print that runs entirely in your browser.
 
 ## Saving your work
 
-- **Auto-save:** your collage (settings, photos, stickers) is saved automatically in this browser on this device. When you come back, Tessera asks whether to continue where you left off. Nothing is uploaded.
+- **Auto-save:** your collage (settings, photos, stickers) is saved automatically in this browser on this device. When you come back, Tessera asks whether to continue where you left off. Nothing is uploaded. Limits (also explained in the app under **How saving works**): it is kept only in that browser on that device, clearing browsing data or a private window removes it, Safari may delete it after about 7 days without a visit, and only one collage is kept at a time.
 - **Save project / Open:** download the whole collage as one `.tessera` file (photos included) to keep it, move it to another device, or send it to someone to finish. Open it again with **Open**.
 - **New:** clears the current collage and starts fresh.
 
