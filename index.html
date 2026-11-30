@@ -443,7 +443,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
               </div>
             </div>
             <div class="grid2">
-              <button class="btn small" type="button" id="swapBtn">Swap with…</button>
+              <button class="btn small" type="button" id="swapBtn" title="Click here, then click the photo to swap with. You can also drag a photo onto another one.">Swap with…</button>
               <button class="btn small danger" type="button" id="removeBtn">Remove photo</button>
             </div>
           </div>
@@ -908,6 +908,7 @@ function sizeCanvas() {
   draw();
 }
 new ResizeObserver(sizeCanvas).observe(stage);
+let swapView = null; // { id, target, cur } while a photo is being dragged onto another
 function draw() {
   if (S.step < 3 || !V.sw) return;
   const g = cv.getContext('2d'), [W, H] = dims();
@@ -926,6 +927,7 @@ function draw() {
   }
   if (S.step === 4 && S.sel != null) drawSelection(g);
   if (S.step === 4 && S.stk != null) drawStkSelection(g);
+  if (S.step === 4 && swapView) drawSwapView(g);
 }
 function drawSelection(g) {
   const col = swapMode ? '#E89A00' : '#3046E8';
@@ -1375,6 +1377,58 @@ $('stkDup').onclick = () => {
   S.stickers.push(c); S.stk = c.id; commit(); refreshSel(); draw();
 };
 
+// ---------- photo swapping ----------
+// Grid: the two photos trade cells. Collage: frames stay where they are and the photos trade frames;
+// each frame keeps its area and takes the new photo's shape, so nothing gets cropped.
+function swapPhotos(a, b) {
+  if (a == null || b == null || a === b) return false;
+  if (S.mode === 'grid') {
+    const i = S.grid.findIndex(x => x.img === a), j = S.grid.findIndex(x => x.img === b);
+    if (i < 0 || j < 0) return false;
+    [S.grid[i], S.grid[j]] = [S.grid[j], S.grid[i]];
+  } else {
+    const A = S.free.find(x => x.img === a), B = S.free.find(x => x.img === b);
+    if (!A || !B) return false;
+    const fit = (item, img) => { const ph = photo(img), area = item.cw * item.ch; item.img = img; item.cw = Math.sqrt(area * ph.ar); item.ch = Math.sqrt(area / ph.ar); item.zoom = 1; item.auto = false; item.ox = item.oy = 0; };
+    fit(A, b); fit(B, a);
+  }
+  return true;
+}
+function insidePhoto(id, p) {
+  if (S.mode === 'grid') {
+    const c = gridCells()[S.grid.findIndex(x => x.img === id)]; if (!c) return false;
+    const L = toL(p); return L.x >= c.x && L.x <= c.x + c.w && L.y >= c.y && L.y <= c.y + c.h;
+  }
+  const it = S.free.find(x => x.img === id); if (!it) return false;
+  const b = mm2px(S.borderMm), q = localCss(it, p);
+  return Math.abs(q.x) <= (it.cw / 2 + b) * V.sc + 6 && Math.abs(q.y) <= (it.ch / 2 + b) * V.sc + 6;
+}
+function drawSwapView(g) {
+  const sv = swapView, ph = sv && photo(sv.id); if (!ph) return;
+  g.save();
+  if (sv.target != null) {
+    g.strokeStyle = '#3046E8'; g.lineWidth = 3; g.fillStyle = 'rgba(48,70,232,.22)';
+    if (S.mode === 'grid') {
+      const c = gridCells()[S.grid.findIndex(x => x.img === sv.target)];
+      if (c) { const r = [V.ox + c.x * V.sc, V.oy + c.y * V.sc, c.w * V.sc, c.h * V.sc]; g.fillRect(...r); g.strokeRect(...r); }
+    } else {
+      const it = S.free.find(x => x.img === sv.target);
+      if (it) { const b = mm2px(S.borderMm), w = (it.cw + 2 * b) * V.sc, h = (it.ch + 2 * b) * V.sc; g.save(); g.translate(V.ox + it.x * V.sc, V.oy + it.y * V.sc); g.rotate(it.rot); g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); }
+    }
+  }
+  const k = Math.min(96 / ph.iw, 96 / ph.ih), w = ph.iw * k, h = ph.ih * k, x = sv.cur.x - w / 2, y = sv.cur.y - h / 2;
+  g.globalAlpha = .92; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 4;
+  g.fillStyle = '#FFFFFF'; g.fillRect(x - 3, y - 3, w + 6, h + 6); g.shadowColor = 'transparent';
+  g.drawImage(ph.src, x, y, w, h);
+  g.globalAlpha = 1;
+  const label = sv.target != null ? 'Release to swap' : 'Drop on another photo to swap';
+  g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = g.measureText(label).width;
+  g.fillStyle = 'rgba(21,23,28,.88)'; g.fillRect(sv.cur.x - tw / 2 - 9, y + h + 9, tw + 18, 24);
+  g.fillStyle = '#FFFFFF'; g.fillText(label, sv.cur.x, y + h + 21);
+  g.restore();
+}
+
 // ---------- pointer ----------
 const ptrs = new Map(); let act = null;
 cv.addEventListener('pointerdown', e => {
@@ -1416,9 +1470,7 @@ cv.addEventListener('pointerdown', e => {
   const id = hit(p);
   if (swapMode && id != null && S.sel != null) {
     if (id !== S.sel) {
-      if (S.mode === 'grid') { const a = S.grid.findIndex(x => x.img === S.sel), b = S.grid.findIndex(x => x.img === id); [S.grid[a], S.grid[b]] = [S.grid[b], S.grid[a]]; }
-      else { const a = S.free.find(x => x.img === S.sel), b = S.free.find(x => x.img === id); for (const k of ['x', 'y', 'rot']) [a[k], b[k]] = [b[k], a[k]]; }
-      commit();
+      if (swapPhotos(S.sel, id)) commit();
     }
     swapMode = false; refreshSel(); draw(); return;
   }
@@ -1427,6 +1479,7 @@ cv.addEventListener('pointerdown', e => {
   if (id != null) {
     const L = toL(p), it = S.mode === 'collage' ? S.free.find(x => x.img === id) : null;
     act = { mode: S.mode === 'grid' || S.dragWhat === 'photo' ? 'pan' : 'move', id, last: p, dx: it ? L.x - it.x : 0, dy: it ? L.y - it.y : 0 };
+    if (act.mode === 'pan') { const en = selEntry(); act.saved = en ? { ox: en.it.ox, oy: en.it.oy } : null; }
   } else act = null;
   refreshSel(); draw();
 });
@@ -1457,7 +1510,14 @@ cv.addEventListener('pointermove', e => {
     if (S.mode === 'collage' && S.dragWhat === 'frame') { en.it.cw = act.cw * s; en.it.ch = act.ch * s; en.it.rot = act.rot + Math.atan2(b.y - a.y, b.x - a.x) - act.ang; }
     else { en.it.zoom = clamp(act.zoom * s, .5, 4); en.it.auto = false; }
   } else if (act.mode === 'pan') {
-    panBy(p.x - act.last.x, p.y - act.last.y); act.last = p;
+    if (S.photos.length > 1 && !insidePhoto(act.id, p)) {
+      if (!act.swapping) { act.swapping = true; const en = selEntry(); if (en && act.saved) { en.it.ox = act.saved.ox; en.it.oy = act.saved.oy; } }
+      const t = hit(p); act.target = t != null && t !== act.id ? t : null;
+      swapView = { id: act.id, target: act.target, cur: p }; cv.style.cursor = 'grabbing';
+    } else {
+      if (act.swapping) { act.swapping = false; act.target = null; swapView = null; act.last = p; }
+      panBy(p.x - act.last.x, p.y - act.last.y); act.last = p;
+    }
   } else if (act.mode === 'move') {
     const it = S.free.find(x => x.img === act.id), L = toL(p); it.x = L.x - act.dx; it.y = L.y - act.dy;
   } else if (act.mode === 'scale') {
@@ -1476,7 +1536,14 @@ function endPtr(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (act && (act.mode === 'pinch' || act.mode === 'spinch') && ptrs.size === 1) { act = null; commit(); return; }
-  if (ptrs.size === 0) { if (act && act.changed) commit(); act = null; }
+  if (ptrs.size === 0) {
+    if (act && act.swapping) {
+      const done = e.type === 'pointerup' && act.target != null && swapPhotos(act.id, act.target);
+      act.changed = !!done; swapView = null; refreshSel(); draw();
+      if (done) toast('Photos swapped. Undo puts them back.');
+    }
+    if (act && act.changed) commit(); act = null;
+  }
 }
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 function hoverCursor(p) {
@@ -1561,9 +1628,9 @@ function refreshSel() {
   $('swapBtn').classList.toggle('on', swapMode); $('swapBtn').disabled = S.photos.length < 2;
   [...$('dragMode').children].forEach(b => { b.className = b.dataset.d === S.dragWhat ? 'on' : ''; });
   $('stageHint').textContent = swapMode ? 'Now click the photo to swap with'
-    : S.mode === 'grid' ? 'Click a photo to select it · drag to reposition · scroll or pinch to zoom'
+    : S.mode === 'grid' ? 'Click a photo to select it · drag to reposition · drag onto another photo to swap · scroll or pinch to zoom'
     : S.dragWhat === 'frame' ? 'Drag to move · corners resize · round knob rotates · scroll to zoom the photo'
-    : 'Drag to reposition the photo inside its frame · scroll or pinch to zoom';
+    : 'Drag to reposition the photo inside its frame · drag onto another photo to swap · scroll or pinch to zoom';
   refreshSelValues();
 }
 function refreshSelValues() {
