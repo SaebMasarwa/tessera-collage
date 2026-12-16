@@ -166,8 +166,6 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .stk canvas { width: 100%; height: 100%; display: block; }
 .stk-langs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .stk-langs button { padding: 6px 4px; }
-.edge-w { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.edge-w button { padding: 5px 2px; font-size: 12px; }
 .stk-custom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .stk-custom input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 8px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
@@ -400,7 +398,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
         <div class="label">Sticker color</div>
         <div class="swatches" id="stkColors"></div>
         <div class="label">Sticker edge <span class="val" id="stkEdgeV"></span></div>
-        <div class="edge-w" id="stkEdgeW" role="group" aria-label="Sticker edge thickness"></div>
+        <input type="range" id="stkEdgeMm" min="0" max="6" step="0.25" aria-label="Sticker edge thickness">
+        <div class="chips" id="stkEdgeChips"></div>
         <div class="label">Edge color</div>
         <div class="swatches" id="stkEdgeColors"></div>
         <div class="label">Your own words</div>
@@ -553,7 +552,7 @@ const S = {
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
-  stickers: [], stk: null, stkStyle: { color: 'white', edge: true, edgeW: 1, edgeColor: 'auto' }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'gvl' },
+  stickers: [], stk: null, stkStyle: { color: 'white', edge: true, edgeMm: 1, edgeColor: 'auto' }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'gvl' },
 };
 let nextPhoto = 1;
 
@@ -1181,16 +1180,17 @@ function sparklePath(g, cx, cy, r) {
   g.quadraticCurveTo(cx, cy, cx + r, cy); g.quadraticCurveTo(cx, cy, cx, cy + r);
   g.quadraticCurveTo(cx, cy, cx - r, cy); g.quadraticCurveTo(cx, cy, cx, cy - r); g.closePath();
 }
-function drawOps(g, L, edge, ew = 1) {
-  const shape = path => { path(); if (edge) { g.lineWidth = 10 * ew; g.stroke(); } g.fill(); };
+// W = stroke widths in layout units for the edge pass: { main, sub, sub2, o }
+function drawOps(g, L, edge, W) {
+  const shape = path => { path(); if (edge) { g.lineWidth = W.o; g.stroke(); } g.fill(); };
   for (const op of L.ops) {
-    if (op.t === 'main') { g.font = L.font; if (edge) { g.lineWidth = 16 * ew; g.strokeText(L.main, op.x, op.y); } else g.fillText(L.main, op.x, op.y); }
+    if (op.t === 'main') { g.font = L.font; if (edge) { g.lineWidth = W.main; g.strokeText(L.main, op.x, op.y); } else g.fillText(L.main, op.x, op.y); }
     else if (op.t === 'sub') {
       g.font = op.font;
-      if (op.spaced) { let x = op.x; for (const ch of op.text) { if (edge) { g.lineWidth = 9 * ew; g.strokeText(ch, x, op.y); } else g.fillText(ch, x, op.y); x += g.measureText(ch).width + SUB_SP; } }
-      else if (edge) { g.lineWidth = 10 * ew; g.strokeText(op.text, op.x, op.y); } else g.fillText(op.text, op.x, op.y); // whole string keeps Arabic letters joined
+      if (op.spaced) { let x = op.x; for (const ch of op.text) { if (edge) { g.lineWidth = W.sub; g.strokeText(ch, x, op.y); } else g.fillText(ch, x, op.y); x += g.measureText(ch).width + SUB_SP; } }
+      else if (edge) { g.lineWidth = W.sub2; g.strokeText(op.text, op.x, op.y); } else g.fillText(op.text, op.x, op.y); // whole string keeps Arabic letters joined
     } else if (op.t === 'lines') {
-      g.lineWidth = edge ? 10 * ew : 2; g.beginPath();
+      g.lineWidth = edge ? W.o : 2; g.beginPath();
       g.moveTo(op.a[0], op.y); g.lineTo(op.a[1], op.y); g.moveTo(op.b[0], op.y); g.lineTo(op.b[1], op.y); g.stroke();
     } else if (op.t === 'heart') shape(() => heartPath(g, op.cx, op.cy, op.r));
     else if (op.t === 'stars') { [[-30, 6], [0, 11], [30, 6]].forEach(([dx, r]) => shape(() => sparklePath(g, op.cx + dx, op.y, r))); }
@@ -1228,10 +1228,15 @@ function drawSticker(g, st, px) {
   g.lineJoin = 'round'; g.lineCap = 'round'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.direction = L.rtl ? 'rtl' : 'ltr';
   if (st.edge) {
     // edge color: 'auto' = white, or dark when the letters are very light; otherwise any sticker color (gradients included)
-    const ew = st.edgeW || 1, ec = !st.edgeColor || st.edgeColor === 'auto' ? edgeFor(st.color) : stkPaint(g, st.edgeColor, L.w, L.h);
+    const ec = !st.edgeColor || st.edgeColor === 'auto' ? edgeFor(st.color) : stkPaint(g, st.edgeColor, L.w, L.h);
+    // edgeMm: a real print thickness, the same on every sticker whatever its size (stroke is centred, so width = 2 × visible edge).
+    // edgePx overrides it for the gallery previews. Stickers saved before this keep their old size-relative edge.
+    let W;
+    if (st.edgeMm != null) { const v = 2 * (st.edgePx != null ? st.edgePx : mm2px(st.edgeMm)) / k; W = { main: v, sub: v, sub2: v, o: v }; }
+    else { const ew = st.edgeW || 1; W = { main: 16 * ew, sub: 9 * ew, sub2: 10 * ew, o: 10 * ew }; }
     g.fillStyle = g.strokeStyle = ec;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 10 * k * px; g.shadowOffsetY = 3 * k * px; drawOps(g, L, true, ew); g.restore();
-    drawOps(g, L, true, ew);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 10 * k * px; g.shadowOffsetY = 3 * k * px; drawOps(g, L, true, W); g.restore();
+    drawOps(g, L, true, W);
   }
   const paint = stkPaint(g, st.color, L.w, L.h);
   g.save(); g.fillStyle = g.strokeStyle = paint;
@@ -1294,7 +1299,7 @@ function addSticker(base) {
   S.stickers.push(st); S.stk = st.id; S.sel = null; swapMode = false;
   commit(); refreshSel(); draw();
 }
-const edgeProps = () => ({ edge: S.stkStyle.edge, edgeW: S.stkStyle.edgeW, edgeColor: S.stkStyle.edgeColor });
+const edgeProps = () => ({ edge: S.stkStyle.edge, edgeMm: S.stkStyle.edgeMm, edgeColor: S.stkStyle.edgeColor });
 function addTextSticker(def) { addSticker(Object.assign({ kind: 'text', def, color: S.stkStyle.color }, edgeProps())); }
 function selTextSticker() { const st = S.stk != null && stkById(S.stk); return st && st.kind === 'text' ? st : null; }
 function applyToSelected(fn) { const st = selTextSticker(); if (st) { fn(st); commit(); draw(); } }
@@ -1308,7 +1313,9 @@ function buildStickerUI() {
     b.title = def.main + (def.sub ? ' · ' + def.sub : '');
     const c = document.createElement('canvas'); c.width = 280; c.height = 158; b.appendChild(c);
     const g = c.getContext('2d'), L = stLayout(def), k = Math.min(c.width * .9 / L.w, c.height * .86 / L.h);
-    drawSticker(g, Object.assign({ kind: 'text', def, color: S.stkStyle.color, x: c.width / 2, y: c.height / 2, h: L.h * k, rot: 0 }, edgeProps()), 1);
+    // preview the edge at the size it will have on a sticker of the default size on this page
+    const [PW, PH] = dims(), printH = Math.min(PH * .15, (PW * .55) / (L.w / L.h));
+    drawSticker(g, Object.assign({ kind: 'text', def, color: S.stkStyle.color, x: c.width / 2, y: c.height / 2, h: L.h * k, rot: 0 }, edgeProps(), { edgePx: mm2px(S.stkStyle.edgeMm) * (L.h * k) / printH }), 1);
     b.onclick = () => addTextSticker(Object.assign({}, def));
     grid.appendChild(b);
   });
@@ -1333,40 +1340,62 @@ function buildStickerUI() {
   sel.value = S.stkFont[S.stkLang];
   refreshStk();
 }
-const EDGE_SIZES = [{ v: 0, name: 'Off' }, { v: .5, name: 'Thin' }, { v: 1, name: 'Medium' }, { v: 1.6, name: 'Thick' }, { v: 2.3, name: 'Extra' }];
 const EDGE_COLORS = ['auto', 'white', 'ink', 'gold', 'silver', 'rose', 'red', 'navy', 'blush', 'sky', 'emerald', 'purple', 'sunshine'];
+// quick picks: round numbers in the unit chosen in step 1 (stored in mm)
+const EDGE_PICKS = { cm: [0, .5, 1, 2, 3], in: [0, .508, 1.016, 2.032, 3.048] };
+const fmtEdge = mm => S.unit === 'in' ? `${+(mm / 25.4).toFixed(3)} in` : `${+(mm / 10).toFixed(2)} cm`;
+let lastEdgeMm = 1;
 function setEdge(changes) {
   Object.assign(S.stkStyle, changes);
-  applyToSelected(st => { st.edge = S.stkStyle.edge; st.edgeW = S.stkStyle.edgeW; st.edgeColor = S.stkStyle.edgeColor; });
+  if (S.stkStyle.edgeMm > 0) lastEdgeMm = S.stkStyle.edgeMm;
+  S.stkStyle.edge = S.stkStyle.edgeMm > 0;
+  applyToSelected(st => { st.edge = S.stkStyle.edge; st.edgeMm = S.stkStyle.edgeMm; st.edgeColor = S.stkStyle.edgeColor; delete st.edgeW; });
   buildStickerUI();
 }
+function edgeLabel() {
+  const ec = S.stkStyle.edgeColor || 'auto';
+  $('stkEdgeV').textContent = !S.stkStyle.edge ? 'off' : `${fmtEdge(S.stkStyle.edgeMm)} · ${ec === 'auto' ? 'auto color' : ec[0] === '#' ? ec : STK_COLORS[ec].name.toLowerCase()}`;
+}
 function buildEdgeUI() {
-  const cur = S.stkStyle.edge ? S.stkStyle.edgeW : 0;
-  const wbox = $('stkEdgeW'); wbox.textContent = '';
-  EDGE_SIZES.forEach(o => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (Math.abs(o.v - cur) < .01 ? ' on' : '');
-    b.textContent = o.name; b.setAttribute('aria-pressed', String(Math.abs(o.v - cur) < .01));
-    b.onclick = () => setEdge(o.v ? { edge: true, edgeW: o.v } : { edge: false });
-    wbox.appendChild(b);
+  const mm = S.stkStyle.edge ? S.stkStyle.edgeMm : 0;
+  const r = $('stkEdgeMm'); if (document.activeElement !== r) r.value = mm;
+  const chips = $('stkEdgeChips'); chips.textContent = '';
+  EDGE_PICKS[S.unit].forEach(v => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (Math.abs(v - mm) < .01 ? ' on' : '');
+    b.textContent = v ? fmtEdge(v) : 'Off';
+    b.onclick = () => setEdge({ edgeMm: v });
+    chips.appendChild(b);
   });
   const ec = S.stkStyle.edgeColor || 'auto', cbox = $('stkEdgeColors'); cbox.textContent = '';
+  const on = () => ({ edgeMm: S.stkStyle.edgeMm > 0 ? S.stkStyle.edgeMm : lastEdgeMm });
   EDGE_COLORS.forEach(id => {
     const c = STK_COLORS[id], b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (ec === id ? ' on' : '');
     if (id === 'auto') { b.style.background = 'linear-gradient(135deg, #FFFFFF 50%, #1E1B18 50%)'; b.title = 'Auto: white, or dark when the letters are light'; b.setAttribute('aria-label', 'Auto edge color'); }
     else { b.style.background = c.stops ? `linear-gradient(${c.across ? '90deg' : '135deg'}, ${c.stops.join(', ')})` : c.solid; b.title = c.name; b.setAttribute('aria-label', c.name + ' edge'); }
-    b.onclick = () => setEdge({ edgeColor: id, edge: true, edgeW: S.stkStyle.edgeW || 1 });
+    b.onclick = () => setEdge(Object.assign({ edgeColor: id }, on()));
     cbox.appendChild(b);
   });
   const custom = ec[0] === '#';
   const pick = document.createElement('label'); pick.className = 'colorpick' + (custom ? ' on' : ''); pick.title = 'Any edge color';
   const inp = document.createElement('input'); inp.type = 'color'; inp.id = 'stkEdgeCustom'; inp.setAttribute('aria-label', 'Any edge color');
   inp.value = custom ? ec.toLowerCase() : '#ffd6e0';
-  inp.oninput = () => { const c = inp.value.toUpperCase(); S.stkStyle.edgeColor = c; S.stkStyle.edge = true; const st = selTextSticker(); if (st) { st.edgeColor = c; st.edge = true; st.edgeW = st.edgeW || S.stkStyle.edgeW || 1; draw(); } };
-  inp.onchange = () => setEdge({ edgeColor: inp.value.toUpperCase(), edge: true, edgeW: S.stkStyle.edgeW || 1 });
+  inp.oninput = () => {
+    const c = inp.value.toUpperCase(); Object.assign(S.stkStyle, { edgeColor: c }, on()); S.stkStyle.edge = true;
+    const st = selTextSticker(); if (st) { st.edgeColor = c; st.edge = true; st.edgeMm = S.stkStyle.edgeMm; delete st.edgeW; draw(); }
+    edgeLabel();
+  };
+  inp.onchange = () => setEdge(Object.assign({ edgeColor: inp.value.toUpperCase() }, on()));
   pick.appendChild(inp); cbox.appendChild(pick);
-  const size = EDGE_SIZES.find(o => Math.abs(o.v - cur) < .01);
-  $('stkEdgeV').textContent = !S.stkStyle.edge ? 'off' : `${size ? size.name.toLowerCase() : 'custom'} · ${ec === 'auto' ? 'auto color' : ec[0] === '#' ? ec : STK_COLORS[ec].name.toLowerCase()}`;
+  edgeLabel();
 }
+// dragging the slider updates the selected sticker live; letting go saves it (and refreshes the previews)
+$('stkEdgeMm').oninput = () => {
+  const v = +$('stkEdgeMm').value; S.stkStyle.edgeMm = v; S.stkStyle.edge = v > 0; if (v > 0) lastEdgeMm = v;
+  const st = selTextSticker(); if (st) { st.edgeMm = v; st.edge = v > 0; delete st.edgeW; draw(); }
+  edgeLabel();
+  [...$('stkEdgeChips').children].forEach((b, i) => b.classList.toggle('on', Math.abs(EDGE_PICKS[S.unit][i] - v) < .01));
+};
+$('stkEdgeMm').onchange = () => setEdge({ edgeMm: +$('stkEdgeMm').value });
 // When a sticker is selected, show its language, lettering, color and edge in the panel
 let stkSynced = null;
 function syncStkPanel() {
@@ -1374,7 +1403,7 @@ function syncStkPanel() {
   if (id === stkSynced) return; stkSynced = id;
   if (!st) return;
   const lang = fontLang(st.def.font);
-  S.stkStyle.color = st.color; S.stkStyle.edge = st.edge; S.stkStyle.edgeW = st.edgeW || 1; S.stkStyle.edgeColor = st.edgeColor || 'auto'; S.stkFont[lang] = st.def.font;
+  S.stkStyle.color = st.color; S.stkStyle.edge = st.edge; S.stkStyle.edgeMm = st.edgeMm != null ? st.edgeMm : Math.round((8 * (st.edgeW || 1) * st.h / stLayout(st.def).h) / S.ppi * 25.4 * 4) / 4; if (S.stkStyle.edgeMm > 0) lastEdgeMm = S.stkStyle.edgeMm; S.stkStyle.edgeColor = st.edgeColor || 'auto'; S.stkFont[lang] = st.def.font;
   if (lang !== S.stkLang) setStkLang(lang); else buildStickerUI();
 }
 function refreshStk() {
