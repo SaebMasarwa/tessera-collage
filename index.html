@@ -166,6 +166,15 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .stk canvas { width: 100%; height: 100%; display: block; }
 .stk-langs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .stk-langs button { padding: 6px 4px; }
+.stk-kinds { display: grid; grid-template-columns: repeat(3, 1fr); }
+.stk-kinds button { padding: 6px 4px; }
+.emoji-groups { display: flex; flex-direction: column; gap: 10px; max-height: 330px; overflow-y: auto; padding: 2px; }
+.emo-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 24px; line-height: 1; padding: 6px 0; border: 1px solid var(--line); background: var(--stage); border-radius: 8px; cursor: pointer; }
+.emo:hover, .ico-btn:hover { border-color: var(--accent); }
+.icon-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-height: 330px; overflow-y: auto; padding: 2px; }
+.ico-btn { aspect-ratio: 1; border: 1px solid var(--line); background: var(--stage); border-radius: 8px; padding: 0; cursor: pointer; max-width: 100%; }
+.ico-btn canvas { width: 100%; height: 100%; display: block; }
 .stk-custom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .stk-custom input[type=text] { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 8px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
@@ -391,17 +400,39 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 
       <div class="field" id="stkSection">
         <div class="label">Stickers <span class="val">click one to add it</span></div>
+        <div class="toggle stk-kinds" id="stkKind" role="group" aria-label="Sticker type">
+          <button type="button" data-k="words">Words</button><button type="button" data-k="emoji">Emoji</button><button type="button" data-k="icons">Icons</button>
+        </div>
         <div class="toggle stk-langs" id="stkLang" role="group" aria-label="Sticker language">
           <button type="button" data-l="en">English</button><button type="button" data-l="ar" lang="ar">العربية</button><button type="button" data-l="he" lang="he">עברית</button>
         </div>
         <div class="stk-grid" id="stkGrid"></div>
-        <div class="label">Sticker color</div>
-        <div class="swatches" id="stkColors"></div>
+        <div class="field" id="emojiPanel" hidden>
+          <div class="emoji-groups" id="emojiGroups"></div>
+          <div class="label">Any emoji</div>
+          <div class="stk-custom">
+            <input type="text" id="emojiIn" maxlength="16" placeholder="Type or paste an emoji 😊" aria-label="Emoji">
+            <button class="btn small" type="button" id="emojiAdd">Add</button>
+          </div>
+          <div class="hint">Emoji look like your device's own emoji (Apple, Windows or Android) and keep their colors. The sticker edge below works on them.</div>
+        </div>
+        <div class="field" id="iconPanel" hidden>
+          <div class="toggle" id="iconStyle" role="group" aria-label="Icon style" style="align-self:flex-start">
+            <button type="button" data-f="0">Outline</button><button type="button" data-f="1">Filled</button>
+          </div>
+          <div class="icon-grid" id="iconGrid"></div>
+          <div class="hint">Icons take the sticker color and edge. Icons by Lucide (ISC license).</div>
+        </div>
+        <div class="field" id="stkColorWrap">
+          <div class="label">Sticker color</div>
+          <div class="swatches" id="stkColors"></div>
+        </div>
         <div class="label">Sticker edge <span class="val" id="stkEdgeV"></span></div>
         <input type="range" id="stkEdgeMm" min="0" max="6" step="0.25" aria-label="Sticker edge thickness">
         <div class="chips" id="stkEdgeChips"></div>
         <div class="label">Edge color</div>
         <div class="swatches" id="stkEdgeColors"></div>
+        <div class="field" id="wordsExtra">
         <div class="label">Your own words</div>
         <div class="stk-custom">
           <input type="text" id="stkText" maxlength="40" dir="auto" placeholder="e.g. Summer 2026 · صيف · קיץ" aria-label="Sticker text">
@@ -409,6 +440,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
         </div>
         <div class="label">Lettering <span class="val">also changes the selected sticker</span></div>
         <select id="stkFont" aria-label="Sticker lettering"></select>
+        </div>
         <button class="btn small" type="button" id="stkUpload">Upload your own PNG sticker</button>
         <div class="box" id="stkSel" hidden>
           <div class="label">Selected sticker</div>
@@ -552,7 +584,7 @@ const S = {
   borderMm: 0, borderColor: '#FFFFFF', shadow: 25, gapMm: 0, marginMm: 0, bg: '#F3EFE6',
   gridStyle: 'packed', rows: null, cols: null, grid: [], free: [], freeReady: false,
   sel: null, dragWhat: 'frame',
-  stickers: [], stk: null, stkStyle: { color: 'white', edge: true, edgeMm: 1, edgeColor: 'auto' }, stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'gvl' },
+  stickers: [], stk: null, stkStyle: { color: 'white', edge: true, edgeMm: 1, edgeColor: 'auto', iconFill: false }, stkKind: 'words', stkLang: 'en', stkFont: { en: 'gv', ar: 'ruq', he: 'gvl' },
 };
 let nextPhoto = 1;
 
@@ -1212,7 +1244,69 @@ function edgeFor(color) {
   const n = parseInt(sol.slice(1), 16), lum = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 255000;
   return lum > .82 ? '#1E1B18' : '#FFFFFF';
 }
+// ---- emoji and icons ----
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const EMOJI = [
+  ['Love', '❤️ 💕 💖 💗 💘 💝 😍 🥰 😘 💋 🌹 💐'],
+  ['Celebrate', '🎉 🎊 🥳 🎂 🎁 🎈 🍾 🥂 ✨ 🎆 🎀 🕯️'],
+  ['Family', '👶 🍼 👪 👨‍👩‍👧 👨‍👩‍👧‍👦 👵 👴 🤰 🏠 🐶 🐱 🧸'],
+  ['Smiles', '😀 😂 🤣 😊 😎 🤩 😇 🤗 😜 🥺 👍 🙌'],
+  ['Nature & travel', '☀️ 🌈 🌸 🌻 🌷 🍀 🌴 🏖️ ⛰️ ✈️ 🚗 📸'],
+  ['Holidays', '🎄 🎅 ⛄ 🕎 🌙 🕌 🎃 🐣 ⭐ 🌟 💫 🎗️'],
+  ['School & wins', '🎓 🏆 🥇 📚 ⚽ 🏀 🎵 🎨 💯 👑 💎 🚀'],
+];
+// Icons: Lucide (https://lucide.dev), ISC license, converted to 24×24 path data
+const ICONS = {"heart":"M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z","heart-handshake":"M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z M12 5 9.04 7.96a2.17 2.17 0 0 0 0 3.08c.82.82 2.13.85 3 .07l2.07-1.9a2.82 2.82 0 0 1 3.79 0l2.96 2.66 M18 15l-2-2 M15 18l-2-2","hand-heart":"M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16 M7 20l1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9 M2 15l6 6 M19.5 8.5c.7-.7 1.5-1.6 1.5-2.7A2.73 2.73 0 0 0 16 4a2.78 2.78 0 0 0-5 1.8c0 1.2.8 2 1.5 2.8L16 12Z","star":"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z","sparkles":"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z M20 3v4 M22 5h-4 M4 17v2 M5 18H3","sparkle":"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z","crown":"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z M5 21h14","gem":"M6 3h12l4 6-10 13L2 9Z M11 3 8 9l4 13 4-13-3-6 M2 9h20","award":"M15.477 12.89l1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526 M6 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0","trophy":"M6 9H4.5a2.5 2.5 0 0 1 0-5H6 M18 9h1.5a2.5 2.5 0 0 0 0-5H18 M4 22h16 M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22 M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22 M18 2H6v7a6 6 0 0 0 12 0V2Z","graduation-cap":"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z M22 10v6 M6 12.5V16a6 3 0 0 0 12 0v-3.5","cake":"M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8 M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1 M2 21h20 M7 8v3 M12 8v3 M17 8v3 M7 4h.01 M12 4h.01 M17 4h.01","gift":"M4 8h16a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1Z M12 8v13 M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7 M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5","party-popper":"M5.8 11.3 2 22l10.7-3.79 M4 3h.01 M22 8h.01 M15 2h.01 M22 20h.01 M22 2l-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10 M22 13l-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17 M11 2l.33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7 M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z","candy":"M9.5 7.5l-2 2a4.95 4.95 0 1 0 7 7l2-2a4.95 4.95 0 1 0-7-7Z M14 6.5v10 M10 7.5v10 M16 7l1-5 1.37.68A3 3 0 0 0 19.7 3H21v1.3c0 .46.1.92.32 1.33L22 7l-5 1 M8 17l-1 5-1.37-.68A3 3 0 0 0 4.3 21H3v-1.3a3 3 0 0 0-.32-1.33L2 17l5-1","cookie":"M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5 M8.5 8.5v.01 M16 15.5v.01 M12 12v.01 M11 17v.01 M7 14v.01","ice-cream-cone":"M7 11l4.08 10.35a1 1 0 0 0 1.84 0L17 11 M17 7A5 5 0 0 0 7 7 M17 7a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4","cherry":"M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12 M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z","apple":"M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z M10 2c1 .5 2 2 2 5","pizza":"M12 14l-1 1 M13.75 18.25l-1.25 1.42 M17.775 5.654a15.68 15.68 0 0 0-12.121 12.12 M18.8 9.3a1 1 0 0 0 2.1 7.7 M21.964 20.732a1 1 0 0 1-1.232 1.232l-18-5a1 1 0 0 1-.695-1.232A19.68 19.68 0 0 1 15.732 2.037a1 1 0 0 1 1.232.695z","coffee":"M10 2v2 M14 2v2 M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1 M6 2v2","baby":"M9 12h.01 M15 12h.01 M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5 M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1","house":"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8 M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z","church":"M10 9h4 M12 7v5 M14 22v-4a2 2 0 0 0-4 0v4 M18 22V5.618a1 1 0 0 0-.553-.894l-4.553-2.277a2 2 0 0 0-1.788 0L6.553 4.724A1 1 0 0 0 6 5.618V22 M18 7l3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.618a1 1 0 0 1 .553-.894L6 7","smile":"M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0 M8 14s1.5 2 4 2 4-2 4-2 M9 9L9.01 9 M15 9L15.01 9","cat":"M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z M8 14v.5 M16 14v.5 M11.25 16.25h1.5L12 17l-.75-.75Z","dog":"M11.25 16.25h1.5L12 17z M16 14v.5 M4.42 11.247A13.152 13.152 0 0 0 4 14.556C4 18.728 7.582 21 12 21s8-2.272 8-6.444a11.702 11.702 0 0 0-.493-3.309 M8 14v.5 M8.5 8.5c-.384 1.05-1.083 2.028-2.344 2.5-1.931.722-3.576-.297-3.656-1-.113-.994 1.177-6.53 4-7 1.923-.321 3.651.845 3.651 2.235A7.497 7.497 0 0 1 14 5.277c0-1.39 1.844-2.598 3.767-2.277 2.823.47 4.113 6.006 4 7-.08.703-1.725 1.722-3.656 1-1.261-.472-1.855-1.45-2.239-2.5","paw-print":"M9 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M16 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M18 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z","bird":"M16 7h.01 M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20 M20 7l2 .5-2 .5 M10 18v3 M14 17.75V21 M7 18a6 6 0 0 0 3.84-10.61","fish":"M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z M18 12v.5 M16 17.93a9.77 9.77 0 0 1 0-11.86 M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33 M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4 M16.01 17.93l-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98","shell":"M14 11a2 2 0 1 1-4 0 4 4 0 0 1 8 0 6 6 0 0 1-12 0 8 8 0 0 1 16 0 10 10 0 1 1-20 0 11.93 11.93 0 0 1 2.42-7.22 2 2 0 1 1 3.16 2.44","flower":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M12 16.5A4.5 4.5 0 1 1 7.5 12 4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 1 1 4.5 4.5 4.5 4.5 0 1 1-4.5 4.5 M12 7.5V9 M7.5 12H9 M16.5 12H15 M12 16.5V15 M8 8l1.88 1.88 M14.12 9.88 16 8 M8 16l1.88-1.88 M14.12 14.12 16 16","flower-2":"M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1 M10 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M12 10v12 M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z","clover":"M16.17 7.83 2 22 M4.02 12a2.827 2.827 0 1 1 3.81-4.17A2.827 2.827 0 1 1 12 4.02a2.827 2.827 0 1 1 4.17 3.81A2.827 2.827 0 1 1 19.98 12a2.827 2.827 0 1 1-3.81 4.17A2.827 2.827 0 1 1 12 19.98a2.827 2.827 0 1 1-4.17-3.81A1 1 0 1 1 4 12 M7.83 7.83l8.34 8.34","leaf":"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12","feather":"M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z M16 8 2 22 M17.5 15H9","tree-palm":"M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4 M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3 M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35 M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14","sun":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M6.34 17.66l-1.41 1.41 M19.07 4.93l-1.41 1.41","moon":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z","moon-star":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9 M20 3v4 M22 5h-4","cloud":"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z","rainbow":"M22 17a10 10 0 0 0-20 0 M6 17a6 6 0 0 1 12 0 M10 17a2 2 0 0 1 4 0","snowflake":"M2 12L22 12 M12 2L12 22 M20 16l-4-4 4-4 M4 8l4 4-4 4 M16 4l-4 4-4-4 M8 20l4-4 4 4","mountain":"M8 3l4 8 5-5 5 15H2L8 3z","tent":"M3.5 21 14 3 M20.5 21 10 3 M15.5 21 12 15l-3.5 6 M2 21h20","sailboat":"M22 18H2a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4Z M21 14 10 2 3 14h18Z M10 2v16","anchor":"M12 22V8 M5 12H2a10 10 0 0 0 20 0h-3 M9 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","umbrella":"M22 12a10.06 10.06 1 0 0-20 0Z M12 12v8a2 2 0 0 0 4 0 M12 2v1","plane":"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z","car":"M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2 M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M9 17h6 M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","bike":"M15 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M2 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 17.5V14l-3-3 4-3 2 3h2","rocket":"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0 M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5","map-pin":"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0 M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","camera":"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z M9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0","music":"M9 18V5l12-2v13 M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"};
+const iconPaths = new Map();
+const iconPath = name => { if (!iconPaths.has(name)) iconPaths.set(name, new Path2D(ICONS[name] || ICONS.heart)); return iconPaths.get(name); };
+// An emoji drawn at s device pixels, with an optional edge of e device pixels around its shape (cached)
+const emojiCache = new Map();
+function emojiBitmap(ch, s, e, edgeKey) {
+  const key = ch + '|' + s + '|' + e + '|' + edgeKey;
+  if (emojiCache.has(key)) return emojiCache.get(key);
+  const pad = Math.ceil(e) + 2, box = Math.ceil(s * 1.3) + 2 * pad;
+  const glyph = document.createElement('canvas'); glyph.width = glyph.height = box;
+  const gg = glyph.getContext('2d');
+  gg.font = `${s}px ${EMOJI_FONT}`; gg.textAlign = 'center'; gg.textBaseline = 'alphabetic';
+  const m = gg.measureText(ch), asc = m.actualBoundingBoxAscent || s * .8, desc = m.actualBoundingBoxDescent || s * .2;
+  gg.fillText(ch, box / 2, box / 2 + (asc - desc) / 2);
+  let out = glyph;
+  if (e > 0) {
+    out = document.createElement('canvas'); out.width = out.height = box;
+    const og = out.getContext('2d'), steps = Math.min(48, Math.max(16, Math.ceil(e * 3)));
+    for (const r of [e, e * .5]) for (let i = 0; i < steps; i++) { const a = i / steps * Math.PI * 2; og.drawImage(glyph, Math.cos(a) * r, Math.sin(a) * r); }
+    og.globalCompositeOperation = 'source-in'; og.fillStyle = stkPaint(og, edgeKey, box, box); og.fillRect(0, 0, box, box);
+    og.globalCompositeOperation = 'source-over'; og.drawImage(glyph, 0, 0);
+  }
+  const res = { cv: out, box };
+  if (emojiCache.size > 80) emojiCache.delete(emojiCache.keys().next().value);
+  emojiCache.set(key, res); return res;
+}
+const edgePxOf = st => st.edgePx != null ? st.edgePx : mm2px(st.edgeMm != null ? st.edgeMm : 1);
+function drawEmoji(g, st, px) {
+  const sl = st.h / 1.3, sd = Math.max(8, Math.min(1024, Math.round(sl * px))), f = sd / sl;
+  const el = st.edge ? edgePxOf(st) : 0, ed = Math.round(el * f * 4) / 4;
+  const ek = !st.edgeColor || st.edgeColor === 'auto' ? '#FFFFFF' : st.edgeColor;
+  const bm = emojiBitmap(st.ch, sd, ed, ek), size = bm.box / f;
+  g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = st.h * .05 * px; g.shadowOffsetY = st.h * .015 * px;
+  g.imageSmoothingQuality = 'high'; g.drawImage(bm.cv, -size / 2, -size / 2, size, size);
+}
+function drawIcon(g, st, px) {
+  const k = st.h / 24, path = iconPath(st.icon), lw = 2.2;
+  g.scale(k, k); g.translate(-12, -12); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (st.edge) {
+    const e = edgePxOf(st) / k;
+    g.fillStyle = g.strokeStyle = !st.edgeColor || st.edgeColor === 'auto' ? edgeFor(st.color) : stkPaint(g, st.edgeColor, 24, 24);
+    g.lineWidth = lw + 2 * e;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = .6 * k * px; g.shadowOffsetY = .18 * k * px; if (st.fill) g.fill(path); g.stroke(path); g.restore();
+    if (st.fill) g.fill(path); g.stroke(path);
+  }
+  g.fillStyle = g.strokeStyle = stkPaint(g, st.color, 24, 24); g.lineWidth = lw;
+  if (!st.edge) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = .45 * k * px; g.shadowOffsetY = .12 * k * px; }
+  if (st.fill) g.fill(path); g.stroke(path);
+}
 function stkSize(st) {
+  if (st.kind === 'emoji' || st.kind === 'icon') return [st.h, st.h];
   if (st.kind === 'img') { const im = stkImgs.get(st.imgId); return [st.h * (im ? im.ar : 1), st.h]; }
   const L = stLayout(st.def); return [L.w * st.h / L.h, st.h];
 }
@@ -1223,6 +1317,8 @@ function drawSticker(g, st, px) {
     if (im) { const w = st.h * im.ar; g.imageSmoothingQuality = 'high'; g.drawImage(im.src, -w / 2, -st.h / 2, w, st.h); }
     g.restore(); return;
   }
+  if (st.kind === 'emoji') { drawEmoji(g, st, px); g.restore(); return; }
+  if (st.kind === 'icon') { drawIcon(g, st, px); g.restore(); return; }
   const L = stLayout(st.def), k = st.h / L.h;
   g.scale(k, k); g.translate(-L.w / 2, -L.h / 2);
   g.lineJoin = 'round'; g.lineCap = 'round'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.direction = L.rtl ? 'rtl' : 'ltr';
@@ -1302,10 +1398,22 @@ function addSticker(base) {
 const edgeProps = () => ({ edge: S.stkStyle.edge, edgeMm: S.stkStyle.edgeMm, edgeColor: S.stkStyle.edgeColor });
 function addTextSticker(def) { addSticker(Object.assign({ kind: 'text', def, color: S.stkStyle.color }, edgeProps())); }
 function selTextSticker() { const st = S.stk != null && stkById(S.stk); return st && st.kind === 'text' ? st : null; }
-function applyToSelected(fn) { const st = selTextSticker(); if (st) { fn(st); commit(); draw(); } }
+// stickers that take color and edge settings: words, icons and emoji (emoji ignore the color)
+function selStyled() { const st = S.stk != null && stkById(S.stk); return st && st.kind !== 'img' ? st : null; }
+function applyToSelected(fn) { const st = selStyled(); if (st) { fn(st); commit(); draw(); } }
+function addEmojiSticker(ch) { addSticker(Object.assign({ kind: 'emoji', ch }, edgeProps())); }
+function addIconSticker(icon) { addSticker(Object.assign({ kind: 'icon', icon, fill: !!S.stkStyle.iconFill, color: S.stkStyle.color }, edgeProps())); }
 function buildStickerUI() {
+  const kind = S.stkKind || 'words';
+  [...$('stkKind').children].forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+  $('stkLang').hidden = $('stkGrid').hidden = $('wordsExtra').hidden = kind !== 'words';
+  $('emojiPanel').hidden = kind !== 'emoji'; $('iconPanel').hidden = kind !== 'icons';
+  $('stkColorWrap').hidden = kind === 'emoji';
+  if (kind === 'emoji') buildEmojiUI();
+  if (kind === 'icons') buildIconUI();
   [...$('stkLang').children].forEach(b => b.classList.toggle('on', b.dataset.l === S.stkLang));
   const grid = $('stkGrid'); grid.textContent = '';
+  if (kind !== 'words') { buildColorsAndEdge(); return; }
   grid.dir = LANGS[S.stkLang].rtl ? 'rtl' : 'ltr';
   STICKERS[S.stkLang].forEach(def => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'stk';
@@ -1319,6 +1427,9 @@ function buildStickerUI() {
     b.onclick = () => addTextSticker(Object.assign({}, def));
     grid.appendChild(b);
   });
+  buildColorsAndEdge();
+}
+function buildColorsAndEdge() {
   const cols = $('stkColors'); cols.textContent = '';
   Object.entries(STK_COLORS).forEach(([id, c]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (S.stkStyle.color === id ? ' on' : '');
@@ -1331,7 +1442,7 @@ function buildStickerUI() {
   const pick = document.createElement('label'); pick.className = 'colorpick' + (custom ? ' on' : ''); pick.title = 'Any color';
   const inp = document.createElement('input'); inp.type = 'color'; inp.id = 'stkCustomColor'; inp.setAttribute('aria-label', 'Any sticker color');
   inp.value = custom ? S.stkStyle.color.toLowerCase() : '#c8102e';
-  inp.oninput = () => { const c = inp.value.toUpperCase(); S.stkStyle.color = c; const st = selTextSticker(); if (st) { st.color = c; draw(); } };
+  inp.oninput = () => { const c = inp.value.toUpperCase(); S.stkStyle.color = c; const st = selStyled(); if (st) { st.color = c; draw(); } };
   inp.onchange = () => { applyToSelected(() => {}); buildStickerUI(); };
   pick.appendChild(inp); cols.appendChild(pick);
   buildEdgeUI();
@@ -1340,6 +1451,47 @@ function buildStickerUI() {
   sel.value = S.stkFont[S.stkLang];
   refreshStk();
 }
+function buildEmojiUI() {
+  const box = $('emojiGroups'); if (box.childElementCount) return; // static: built once
+  EMOJI.forEach(([name, list]) => {
+    const l = document.createElement('div'); l.className = 'label'; l.textContent = name; box.appendChild(l);
+    const g = document.createElement('div'); g.className = 'emo-grid';
+    list.split(' ').forEach(ch => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'emo'; b.textContent = ch;
+      b.setAttribute('aria-label', 'Add emoji sticker ' + ch); b.onclick = () => addEmojiSticker(ch);
+      g.appendChild(b);
+    });
+    box.appendChild(g);
+  });
+}
+function buildIconUI() {
+  [...$('iconStyle').children].forEach(b => b.classList.toggle('on', (b.dataset.f === '1') === !!S.stkStyle.iconFill));
+  const grid = $('iconGrid'); grid.textContent = '';
+  const [PW, PH] = dims(), printH = Math.min(PH * .15, PW * .55);
+  Object.keys(ICONS).forEach(name => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ico-btn'; b.title = name.replace(/-/g, ' ');
+    b.setAttribute('aria-label', 'Add icon sticker: ' + b.title);
+    const c = document.createElement('canvas'); c.width = c.height = 96; b.appendChild(c);
+    const h = 60;
+    drawSticker(c.getContext('2d'), Object.assign({ kind: 'icon', icon: name, fill: !!S.stkStyle.iconFill, color: S.stkStyle.color, x: 48, y: 48, h, rot: 0 }, edgeProps(), { edgePx: mm2px(S.stkStyle.edgeMm) * h / printH }), 1);
+    b.onclick = () => addIconSticker(name);
+    grid.appendChild(b);
+  });
+}
+const firstGrapheme = v => { try { return [...new Intl.Segmenter().segment(v)][0]?.segment || ''; } catch { return [...v][0] || ''; } };
+$('stkKind').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k && k !== S.stkKind) { S.stkKind = k; buildStickerUI(); } };
+$('iconStyle').onclick = e => {
+  const f = e.target.closest('button')?.dataset.f; if (f == null) return;
+  S.stkStyle.iconFill = f === '1';
+  const st = selStyled(); if (st && st.kind === 'icon') { st.fill = S.stkStyle.iconFill; commit(); draw(); }
+  buildStickerUI();
+};
+$('emojiAdd').onclick = () => {
+  const ch = firstGrapheme($('emojiIn').value.trim());
+  if (!ch || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(ch)) { toast('Type or paste an emoji first, for example 🎂. On Windows press Win + . to open the emoji panel.'); $('emojiIn').focus(); return; }
+  addEmojiSticker(ch);
+};
+$('emojiIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('emojiAdd').click(); } };
 const EDGE_COLORS = ['auto', 'white', 'ink', 'gold', 'silver', 'rose', 'red', 'navy', 'blush', 'sky', 'emerald', 'purple', 'sunshine'];
 // quick picks: round numbers in the unit chosen in step 1 (stored in mm)
 const EDGE_PICKS = { cm: [0, .5, 1, 2, 3], in: [0, .508, 1.016, 2.032, 3.048] };
@@ -1381,7 +1533,7 @@ function buildEdgeUI() {
   inp.value = custom ? ec.toLowerCase() : '#ffd6e0';
   inp.oninput = () => {
     const c = inp.value.toUpperCase(); Object.assign(S.stkStyle, { edgeColor: c }, on()); S.stkStyle.edge = true;
-    const st = selTextSticker(); if (st) { st.edgeColor = c; st.edge = true; st.edgeMm = S.stkStyle.edgeMm; delete st.edgeW; draw(); }
+    const st = selStyled(); if (st) { st.edgeColor = c; st.edge = true; st.edgeMm = S.stkStyle.edgeMm; delete st.edgeW; draw(); }
     edgeLabel();
   };
   inp.onchange = () => setEdge(Object.assign({ edgeColor: inp.value.toUpperCase() }, on()));
@@ -1391,7 +1543,7 @@ function buildEdgeUI() {
 // dragging the slider updates the selected sticker live; letting go saves it (and refreshes the previews)
 $('stkEdgeMm').oninput = () => {
   const v = +$('stkEdgeMm').value; S.stkStyle.edgeMm = v; S.stkStyle.edge = v > 0; if (v > 0) lastEdgeMm = v;
-  const st = selTextSticker(); if (st) { st.edgeMm = v; st.edge = v > 0; delete st.edgeW; draw(); }
+  const st = selStyled(); if (st) { st.edgeMm = v; st.edge = v > 0; delete st.edgeW; draw(); }
   edgeLabel();
   [...$('stkEdgeChips').children].forEach((b, i) => b.classList.toggle('on', Math.abs(EDGE_PICKS[S.unit][i] - v) < .01));
 };
@@ -1399,11 +1551,17 @@ $('stkEdgeMm').onchange = () => setEdge({ edgeMm: +$('stkEdgeMm').value });
 // When a sticker is selected, show its language, lettering, color and edge in the panel
 let stkSynced = null;
 function syncStkPanel() {
-  const st = selTextSticker(), id = st ? st.id : null;
+  const st = selStyled(), id = st ? st.id : null;
   if (id === stkSynced) return; stkSynced = id;
   if (!st) return;
-  const lang = fontLang(st.def.font);
-  S.stkStyle.color = st.color; S.stkStyle.edge = st.edge; S.stkStyle.edgeMm = st.edgeMm != null ? st.edgeMm : Math.round((8 * (st.edgeW || 1) * st.h / stLayout(st.def).h) / S.ppi * 25.4 * 4) / 4; if (S.stkStyle.edgeMm > 0) lastEdgeMm = S.stkStyle.edgeMm; S.stkStyle.edgeColor = st.edgeColor || 'auto'; S.stkFont[lang] = st.def.font;
+  if (st.kind !== 'emoji') S.stkStyle.color = st.color;
+  S.stkStyle.edge = st.edge;
+  S.stkStyle.edgeMm = st.edgeMm != null ? st.edgeMm : st.kind === 'text' ? Math.round((8 * (st.edgeW || 1) * st.h / stLayout(st.def).h) / S.ppi * 25.4 * 4) / 4 : 1;
+  if (S.stkStyle.edgeMm > 0) lastEdgeMm = S.stkStyle.edgeMm;
+  S.stkStyle.edgeColor = st.edgeColor || 'auto';
+  if (st.kind === 'icon') { S.stkStyle.iconFill = !!st.fill; S.stkKind = 'icons'; buildStickerUI(); return; }
+  if (st.kind === 'emoji') { S.stkKind = 'emoji'; buildStickerUI(); return; }
+  const lang = fontLang(st.def.font); S.stkFont[lang] = st.def.font; S.stkKind = 'words';
   if (lang !== S.stkLang) setStkLang(lang); else buildStickerUI();
 }
 function refreshStk() {
@@ -1417,7 +1575,7 @@ function refreshStk() {
 $('stkLang').onclick = e => { const l = e.target.closest('button')?.dataset.l; if (l) setStkLang(l); };
 $('stkFont').onchange = () => {
   const f = $('stkFont').value; S.stkFont[S.stkLang] = f;
-  applyToSelected(st => { st.def = Object.assign({}, st.def, { font: f }); });
+  const st = selTextSticker(); if (st) { st.def = Object.assign({}, st.def, { font: f }); commit(); draw(); }
 };
 const scriptOf = t => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t) ? 'ar' : /[\u0590-\u05FF\uFB1D-\uFB4F]/.test(t) ? 'he' : 'en';
 $('stkAddText').onclick = () => {
