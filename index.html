@@ -388,6 +388,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
           <button class="btn small" type="button" id="fitAll">Fit all</button>
           <button class="btn small" type="button" id="fillAll">Fill all cells</button>
         </div>
+        <div class="hint">Drag the lines between photos to make some bigger and others smaller.</div>
+        <button class="btn small" type="button" id="resetSizes">Reset photo sizes</button>
       </div>
 
       <div class="field" id="freeCtl">
@@ -845,7 +847,45 @@ function packedGrid() {
   const [W, H] = dims();
   return packCells(S.grid.map(e => photo(e.img).ar), W, H, mm2px(S.marginMm), mm2px(S.gapMm), S.rows);
 }
-function gridCells() { return S.gridStyle === 'even' ? evenCells() : packedGrid().cells; }
+// Cells grouped into rows (same top edge), each row left to right, rows top to bottom
+function cellRows(cells) {
+  const rows = [];
+  cells.forEach((c, i) => { const r = rows.find(r => Math.abs(cells[r[0]].y - c.y) < .5); r ? r.push(i) : rows.push([i]); });
+  rows.forEach(r => r.sort((a, b) => cells[a].x - cells[b].x));
+  return rows.sort((a, b) => cells[a[0]].y - cells[b[0]].y);
+}
+// The dividers between photos can be dragged: S.rowF scales row heights, each grid entry's wf scales its width
+// within its row. Totals stay the same, so the grid still covers the same area.
+function applyWeights(cells) {
+  const g = mm2px(S.gapMm), rows = cellRows(cells), rf = S.rowF || [], out = cells.map(c => Object.assign({}, c));
+  const hs = rows.map(r => cells[r[0]].h), tot = hs.reduce((a, b) => a + b, 0), wsum = hs.reduce((a, h, i) => a + h * (rf[i] || 1), 0);
+  let y = cells[rows[0][0]].y;
+  rows.forEach((r, ri) => {
+    const h = tot * hs[ri] * (rf[ri] || 1) / wsum;
+    const ws = r.map(i => cells[i].w), wt = ws.reduce((a, b) => a + b, 0);
+    const fw = r.map((i, k) => ws[k] * ((S.grid[i] && S.grid[i].wf) || 1)), fwt = fw.reduce((a, b) => a + b, 0);
+    let x = cells[r[0]].x;
+    r.forEach((i, k) => { const w = wt * fw[k] / fwt; out[i] = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; x += w + g; });
+    y += h + g;
+  });
+  return out;
+}
+const hasWeights = () => (S.rowF && S.rowF.some(v => v && v !== 1)) || S.grid.some(e => e.wf && e.wf !== 1);
+function gridCells() {
+  const base = S.gridStyle === 'even' ? evenCells() : packedGrid().cells;
+  return base.length && hasWeights() ? applyWeights(base) : base;
+}
+function gridDividers() {
+  const cells = gridCells(), rows = cellRows(cells), out = [];
+  rows.forEach((r, ri) => {
+    for (let k = 0; k < r.length - 1; k++) { const a = cells[r[k]], b = cells[r[k + 1]]; out.push({ t: 'v', a: r[k], b: r[k + 1], x: (a.x + a.w + b.x) / 2, y0: a.y, y1: a.y + a.h }); }
+    if (ri < rows.length - 1) {
+      const A = r.map(i => cells[i]), B = rows[ri + 1].map(i => cells[i]), all = A.concat(B);
+      out.push({ t: 'h', ri, y: (A[0].y + A[0].h + B[0].y) / 2, x0: Math.min(...all.map(c => c.x)), x1: Math.max(...all.map(c => c.x + c.w)) });
+    }
+  });
+  return out;
+}
 const currentRows = () => packedGrid().rows;
 function evenCells() {
   const [W, H] = dims(), n = S.grid.length; if (!n) return [];
@@ -961,9 +1001,29 @@ function draw() {
     g.save(); g.beginPath(); g.rect(0, 0, V.sw, V.sh); g.rect(V.ox, V.oy, W * V.sc, H * V.sc);
     g.globalAlpha = .75; g.fillStyle = stageCol; g.fill('evenodd'); g.restore();
   }
+  if (S.step === 4 && S.mode === 'grid' && !swapView && S.grid.length > 1) drawDividers(g);
   if (S.step === 4 && S.sel != null) drawSelection(g);
   if (S.step === 4 && S.stk != null) drawStkSelection(g);
   if (S.step === 4 && swapView) drawSwapView(g);
+}
+let divHover = null; // divider under the mouse (or being dragged)
+function drawDividers(g) {
+  g.save();
+  for (const d of gridDividers()) {
+    const on = divHover && divHover.t === d.t && (d.t === 'v' ? divHover.a === d.a : divHover.ri === d.ri);
+    if (on) {
+      g.strokeStyle = '#3046E8'; g.lineWidth = 3; g.beginPath();
+      if (d.t === 'v') { g.moveTo(V.ox + d.x * V.sc, V.oy + d.y0 * V.sc); g.lineTo(V.ox + d.x * V.sc, V.oy + d.y1 * V.sc); }
+      else { g.moveTo(V.ox + d.x0 * V.sc, V.oy + d.y * V.sc); g.lineTo(V.ox + d.x1 * V.sc, V.oy + d.y * V.sc); }
+      g.stroke();
+    }
+    const cx = V.ox + (d.t === 'v' ? d.x : (d.x0 + d.x1) / 2) * V.sc, cy = V.oy + (d.t === 'v' ? (d.y0 + d.y1) / 2 : d.y) * V.sc;
+    const w = d.t === 'v' ? 8 : 30, h = d.t === 'v' ? 30 : 8;
+    g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 4;
+    g.fillStyle = on ? '#3046E8' : '#FFFFFF'; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, 4); g.fill();
+    g.shadowColor = 'transparent'; g.strokeStyle = on ? '#FFFFFF' : '#3046E8'; g.lineWidth = 1.5; g.stroke();
+  }
+  g.restore();
 }
 function drawSelection(g) {
   const col = swapMode ? '#E89A00' : '#3046E8';
@@ -982,6 +1042,10 @@ function drawSelection(g) {
       g.fillStyle = '#FFFFFF';
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { g.fillRect(sx * w / 2 - HANDLE, sy * h / 2 - HANDLE, HANDLE * 2, HANDLE * 2); g.strokeRect(sx * w / 2 - HANDLE, sy * h / 2 - HANDLE, HANDLE * 2, HANDLE * 2); });
       g.beginPath(); g.arc(0, -h / 2 - KNOB, 7, 0, 7); g.fill(); g.stroke();
+      // side handles: stretch the frame wider/narrower or taller/shorter
+      [[0, -1, 16, 7], [0, 1, 16, 7], [-1, 0, 7, 16], [1, 0, 7, 16]].forEach(([sx, sy, pw, ph]) => {
+        g.beginPath(); g.roundRect(sx * w / 2 - pw / 2, sy * h / 2 - ph / 2, pw, ph, 3); g.fill(); g.stroke();
+      });
     }
   }
   g.restore();
@@ -1012,6 +1076,16 @@ function hitHandle(p, touch) {
   const b = mm2px(S.borderMm), q = localCss(it, p), w = (it.cw / 2 + b) * V.sc, h = (it.ch / 2 + b) * V.sc, tol = touch ? 20 : 11;
   if (Math.hypot(q.x, q.y + h + KNOB) < tol + 3) return 'rotate';
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (Math.abs(q.x - sx * w) < tol && Math.abs(q.y - sy * h) < tol) return 'scale';
+  for (const [nm, sx, sy] of [['r', 1, 0], ['l', -1, 0], ['b', 0, 1], ['t', 0, -1]]) if (Math.abs(q.x - sx * w) < tol && Math.abs(q.y - sy * h) < tol) return 'side-' + nm;
+  return null;
+}
+function hitDivider(p, touch) {
+  if (S.mode !== 'grid' || S.step !== 4 || S.grid.length < 2) return null;
+  const L = toL(p), tol = (touch ? 14 : 7) / V.sc;
+  for (const d of gridDividers()) {
+    if (d.t === 'v' && Math.abs(L.x - d.x) < tol && L.y > d.y0 && L.y < d.y1) return d;
+    if (d.t === 'h' && Math.abs(L.y - d.y) < tol && L.x > d.x0 && L.x < d.x1) return d;
+  }
   return null;
 }
 // entry (zoom/pan settings) + content box for selected photo
@@ -1658,6 +1732,9 @@ function drawSwapView(g) {
 }
 
 // ---------- pointer ----------
+// A collage photo being moved, resized or rotated comes to the front, so the change is visible
+// instead of happening behind the photos that overlap it.
+function raiseFree(id) { const i = S.free.findIndex(x => x.img === id); if (i >= 0 && i < S.free.length - 1) S.free.push(S.free.splice(i, 1)[0]); }
 const ptrs = new Map(); let act = null;
 cv.addEventListener('pointerdown', e => {
   if (S.step !== 4) return;
@@ -1684,6 +1761,7 @@ cv.addEventListener('pointerdown', e => {
   const hnd = S.stk == null && hitHandle(p, touch);
   if (hnd) {
     const it = S.free.find(x => x.img === S.sel), c = { x: V.ox + it.x * V.sc, y: V.oy + it.y * V.sc };
+    if (hnd.startsWith('side-')) { act = { mode: 'side', side: hnd.slice(5), id: S.sel, o: { x: it.x, y: it.y, cw: it.cw, ch: it.ch, rot: it.rot } }; return; }
     act = { mode: hnd, id: S.sel, c, d0: Math.hypot(p.x - c.x, p.y - c.y), a0: Math.atan2(p.y - c.y, p.x - c.x), cw: it.cw, ch: it.ch, rot: it.rot };
     return;
   }
@@ -1695,6 +1773,13 @@ cv.addEventListener('pointerdown', e => {
     refreshSel(); draw(); return;
   }
   S.stk = null;
+  const dv = !swapMode && hitDivider(p, touch);
+  if (dv) {
+    const cells = gridCells(), rows = cellRows(cells);
+    if (!S.rowF || S.rowF.length < rows.length) S.rowF = rows.map((_, i) => (S.rowF && S.rowF[i]) || 1);
+    act = { mode: 'div', dv, cells, rows, start: toL(p), f: dv.t === 'v' ? [S.grid[dv.a].wf || 1, S.grid[dv.b].wf || 1] : [S.rowF[dv.ri], S.rowF[dv.ri + 1]] };
+    divHover = dv; draw(); return;
+  }
   const id = hit(p);
   if (swapMode && id != null && S.sel != null) {
     if (id !== S.sel) {
@@ -1735,7 +1820,7 @@ cv.addEventListener('pointermove', e => {
   if (act.mode === 'pinch') {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()], s = Math.hypot(a.x - b.x, a.y - b.y) / act.d, en = selEntry();
-    if (S.mode === 'collage' && S.dragWhat === 'frame') { en.it.cw = act.cw * s; en.it.ch = act.ch * s; en.it.rot = act.rot + Math.atan2(b.y - a.y, b.x - a.x) - act.ang; }
+    if (S.mode === 'collage' && S.dragWhat === 'frame') { if (!act.raised) { raiseFree(act.id); act.raised = true; } en.it.cw = act.cw * s; en.it.ch = act.ch * s; en.it.rot = act.rot + Math.atan2(b.y - a.y, b.x - a.x) - act.ang; }
     else { en.it.zoom = clamp(act.zoom * s, .5, 4); en.it.auto = false; }
   } else if (act.mode === 'pan') {
     if (S.photos.length > 1 && !insidePhoto(act.id, p)) {
@@ -1746,13 +1831,38 @@ cv.addEventListener('pointermove', e => {
       if (act.swapping) { act.swapping = false; act.target = null; swapView = null; act.last = p; }
       panBy(p.x - act.last.x, p.y - act.last.y); act.last = p;
     }
+  } else if (act.mode === 'div') {
+    const L = toL(p), d = act.dv, c = act.cells, [W, H] = dims(), minS = Math.min(W, H) * .06;
+    if (d.t === 'v') {
+      const A = c[d.a], B = c[d.b], tot = A.w + B.w, wa = clamp(A.w + L.x - act.start.x, minS, tot - minS);
+      S.grid[d.a].wf = act.f[0] * wa / A.w; S.grid[d.b].wf = act.f[1] * (tot - wa) / B.w;
+    } else {
+      const hA = c[act.rows[d.ri][0]].h, hB = c[act.rows[d.ri + 1][0]].h, tot = hA + hB, ha = clamp(hA + L.y - act.start.y, minS, tot - minS);
+      S.rowF[d.ri] = act.f[0] * ha / hA; S.rowF[d.ri + 1] = act.f[1] * (tot - ha) / hB;
+    }
+  } else if (act.mode === 'side') {
+    // the opposite edge stays put; the photo re-crops to fill the new shape
+    const it = S.free.find(x => x.img === act.id), o = act.o, L = toL(p), co = Math.cos(o.rot), si = Math.sin(o.rot);
+    if (!act.raised) { raiseFree(act.id); act.raised = true; it.auto = true; }
+    const dx = L.x - o.x, dy = L.y - o.y, lx = dx * co + dy * si, ly = -dx * si + dy * co;
+    const b = mm2px(S.borderMm), [W, H] = dims(), minS = Math.min(W, H) * .04, sd = act.side;
+    if (sd === 'l' || sd === 'r') {
+      const dir = sd === 'r' ? 1 : -1, fixed = -dir * (o.cw / 2 + b), cw = Math.max(minS, dir * (lx - fixed) - 2 * b), sh = dir * (cw - o.cw) / 2;
+      it.cw = cw; it.x = o.x + sh * co; it.y = o.y + sh * si;
+    } else {
+      const dir = sd === 'b' ? 1 : -1, fixed = -dir * (o.ch / 2 + b), ch = Math.max(minS, dir * (ly - fixed) - 2 * b), sh = dir * (ch - o.ch) / 2;
+      it.ch = ch; it.x = o.x - sh * si; it.y = o.y + sh * co;
+    }
   } else if (act.mode === 'move') {
+    if (!act.raised) { raiseFree(act.id); act.raised = true; }
     const it = S.free.find(x => x.img === act.id), L = toL(p); it.x = L.x - act.dx; it.y = L.y - act.dy;
   } else if (act.mode === 'scale') {
+    if (!act.raised) { raiseFree(act.id); act.raised = true; }
     const it = S.free.find(x => x.img === act.id), [W, H] = dims();
     const s = Math.max(Math.hypot(p.x - act.c.x, p.y - act.c.y) / Math.max(1, act.d0), Math.min(W, H) * .03 / Math.min(act.cw, act.ch));
     it.cw = act.cw * s; it.ch = act.ch * s;
   } else if (act.mode === 'rotate') {
+    if (!act.raised) { raiseFree(act.id); act.raised = true; }
     const it = S.free.find(x => x.img === act.id);
     let r = act.rot + Math.atan2(p.y - act.c.y, p.x - act.c.x) - act.a0;
     const step = e.shiftKey ? 15 * DEG : 90 * DEG, tol = e.shiftKey ? 7.5 * DEG : 3 * DEG, near = Math.round(r / step) * step;
@@ -1764,6 +1874,7 @@ function endPtr(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (act && (act.mode === 'pinch' || act.mode === 'spinch') && ptrs.size === 1) { act = null; commit(); return; }
+  if (ptrs.size === 0 && act && act.mode === 'div') { divHover = null; if (act.changed) commit(); act = null; draw(); return; }
   if (ptrs.size === 0) {
     if (act && act.swapping) {
       const done = e.type === 'pointerup' && act.target != null && swapPhotos(act.id, act.target);
@@ -1777,8 +1888,13 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 function hoverCursor(p) {
   if (S.step !== 4) { cv.style.cursor = 'default'; return; }
   const h = stickerHandle(p, false) || (S.stk == null && hitHandle(p, false));
-  if (!h && !swapMode && hitSticker(p) != null) { cv.style.cursor = 'move'; return; }
-  if (h === 'rotate') cv.style.cursor = 'grab';
+  if (!h && !swapMode && hitSticker(p) != null) { cv.style.cursor = 'move'; if (divHover) { divHover = null; draw(); } return; }
+  const dv = !h && !swapMode ? hitDivider(p, false) : null;
+  if ((dv && (!divHover || dv.t !== divHover.t || dv.a !== divHover.a || dv.ri !== divHover.ri)) || (!dv && divHover)) { divHover = dv; draw(); }
+  if (dv) { cv.style.cursor = dv.t === 'v' ? 'col-resize' : 'row-resize'; return; }
+  if (h === 'side-l' || h === 'side-r') cv.style.cursor = 'ew-resize';
+  else if (h === 'side-t' || h === 'side-b') cv.style.cursor = 'ns-resize';
+  else if (h === 'rotate') cv.style.cursor = 'grab';
   else if (h === 'scale') cv.style.cursor = 'nwse-resize';
   else if (hit(p) != null) cv.style.cursor = swapMode ? 'crosshair' : (S.mode === 'grid' || S.dragWhat === 'photo') ? 'grab' : 'move';
   else cv.style.cursor = 'default';
@@ -1856,8 +1972,8 @@ function refreshSel() {
   $('swapBtn').classList.toggle('on', swapMode); $('swapBtn').disabled = S.photos.length < 2;
   [...$('dragMode').children].forEach(b => { b.className = b.dataset.d === S.dragWhat ? 'on' : ''; });
   $('stageHint').textContent = swapMode ? 'Now click the photo to swap with'
-    : S.mode === 'grid' ? 'Click a photo to select it · drag to reposition · drag onto another photo to swap · scroll or pinch to zoom'
-    : S.dragWhat === 'frame' ? 'Drag to move · corners resize · round knob rotates · scroll to zoom the photo'
+    : S.mode === 'grid' ? 'Drag the lines between photos to resize them · click a photo to select it · drag onto another photo to swap · scroll or pinch to zoom'
+    : S.dragWhat === 'frame' ? 'Drag to move · corners resize · side handles stretch · round knob rotates · scroll to zoom the photo'
     : 'Drag to reposition the photo inside its frame · drag onto another photo to swap · scroll or pinch to zoom';
   refreshSelValues();
 }
@@ -1905,12 +2021,14 @@ $('removeBtn').onclick = () => {
 function stepCount(d) {
   if (S.gridStyle === 'packed') S.rows = clamp(currentRows() + d, 1, S.grid.length);
   else S.cols = clamp(currentCols() + d, 1, S.grid.length);
+  S.rowF = []; // a different number of rows starts with even row heights
   commit(); buildStep4(); draw();
 }
 $('colMinus').onclick = () => stepCount(-1);
 $('colPlus').onclick = () => stepCount(1);
-$('colAuto').onclick = () => { if (S.gridStyle === 'packed') S.rows = null; else S.cols = null; commit(); buildStep4(); draw(); };
-$('gridStyle').onclick = e => { const g = e.target.dataset.g; if (g && g !== S.gridStyle) { S.gridStyle = g; commit(); buildStep4(); draw(); } };
+$('colAuto').onclick = () => { if (S.gridStyle === 'packed') S.rows = null; else S.cols = null; S.rowF = []; commit(); buildStep4(); draw(); };
+$('resetSizes').onclick = () => { S.rowF = []; S.grid.forEach(e => { delete e.wf; }); commit(); draw(); };
+$('gridStyle').onclick = e => { const g = e.target.dataset.g; if (g && g !== S.gridStyle) { S.gridStyle = g; S.rowF = []; commit(); buildStep4(); draw(); } };
 $('fitAll').onclick = () => { S.grid.forEach(it => { it.zoom = 1; it.auto = false; it.ox = it.oy = 0; }); commit(); draw(); refreshSelValues(); };
 $('fillAll').onclick = () => {
   S.grid.forEach(it => { it.auto = true; it.ox = it.oy = 0; });
@@ -1924,14 +2042,15 @@ $('toSize').onclick = () => go(1);
 // ---------- undo (step 4) ----------
 let hist = [], hpos = -1;
 const keep = new Map(); // photos removed during step 4 so undo can restore them
-const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, gridStyle: S.gridStyle, stickers: S.stickers, ids: S.photos.map(p => p.id) });
+const snap = () => JSON.stringify({ grid: S.grid, free: S.free, cols: S.cols, rows: S.rows, rowF: S.rowF || [], gridStyle: S.gridStyle, stickers: S.stickers, ids: S.photos.map(p => p.id) });
 function commit() { const s = snap(); if (hist[hpos] === s) return; hist = hist.slice(0, hpos + 1); hist.push(s); if (hist.length > 100) hist.shift(); hpos = hist.length - 1; S.photos.forEach(p => keep.set(p.id, p)); updUndo(); scheduleSave(); }
 function restore(s) {
   const o = JSON.parse(s);
   S.photos = o.ids.map(id => keep.get(id)).filter(Boolean);
-  S.grid = o.grid; S.free = o.free; S.cols = o.cols; S.rows = o.rows; S.gridStyle = o.gridStyle; S.stickers = o.stickers || []; if (!stkById(S.stk)) S.stk = null;
+  S.grid = o.grid; S.free = o.free; S.cols = o.cols; S.rows = o.rows; S.rowF = o.rowF || []; S.gridStyle = o.gridStyle; S.stickers = o.stickers || []; if (!stkById(S.stk)) S.stk = null;
   if (!S.photos.some(p => p.id === S.sel)) S.sel = null;
   buildStep2(); buildStep4(); draw();
+  scheduleSave(); // undo/redo is saved too, like any other change
 }
 function undo() { if (hpos > 0) { hpos--; restore(hist[hpos]); } }
 function redo() { if (hpos < hist.length - 1) { hpos++; restore(hist[hpos]); } }
@@ -2041,7 +2160,7 @@ const DB = (() => {
   };
 })();
 const SAVED_KEYS = ['step', 'reached', 'unit', 'wIn', 'hIn', 'preset', 'ppi', 'mode', 'borderMm', 'borderColor', 'shadow', 'gapMm', 'marginMm', 'bg',
-  'gridStyle', 'rows', 'cols', 'grid', 'free', 'freeReady', 'dragWhat', 'stickers', 'stkStyle', 'stkLang', 'stkFont'];
+  'gridStyle', 'rows', 'cols', 'rowF', 'grid', 'free', 'freeReady', 'dragWhat', 'stickers', 'stkStyle', 'stkLang', 'stkFont'];
 function serialize() {
   const st = {}; SAVED_KEYS.forEach(k => { st[k] = S[k]; });
   const usedImgs = new Set(S.stickers.filter(x => x.kind === 'img').map(x => x.imgId));
